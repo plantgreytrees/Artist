@@ -37,11 +37,13 @@ The ten ids below are the only schools. `SCHOOLS` in `scripts/directions.mjs` mu
 - `current` names the present concept with `file:line` or DESIGN.md row evidence. It is a judgement, never a score, and carries no token values: Current's values are read from `docs/design/DESIGN.md` (format 2) by the script.
 - 3 to 5 directions, distinct schools, none equal to `current.school`, at least one ambitious school. Direction ids are lowercase (`a-z`, digits, `-`) and `current` is reserved.
 - Each axis maps a DESIGN.md token name (Semantic, Type scale, Spacing, Motion) or a Component token variable to a value, or a new name with `"proposed": true`. A colour token carries both `light` and `dark` and belongs on `palette` only (a colour on another axis exits 2, `colour-off-palette`). `base` holds only Spacing and Component tokens, never markup or layout.
+- Each token sits on its own axis: colours on `palette`, Type scale tokens and `font.family.*` on `type`, Motion tokens on `motion`, radius and shadow tokens on `shape`, spacing on `base`. A token on another axis exits 2 (`axis-kind-mismatch`). Component tokens and names that fit no group may sit on any axis.
+- A value keeps the kind of the DESIGN.md token it replaces: a length stays a length, a duration a duration, an easing an easing, a font family a font family. Anything else exits 2 (`token-kind-mismatch`), so a font family never replaces a type size. A token whose DESIGN.md value is none of these (empty, `clamp()`, `none`) is checked by name only.
 - Values must match the strict CSS grammar: hex, `rgb()`/`rgba()`, `hsl()`/`hsla()`, `oklch()` with numeric arguments only (a hue may carry `deg`; `none`, `turn` and words exit 2), linear and radial gradients of those, numbers with `px`, `rem`, `em`, `ms`, `%`, `cubic-bezier()`, and font family names. Anything else exits 2.
 
 ## Fonts
 
-A `type` value that names a font family uses the bundled family ids only: `inter`, `inter-tight`, `figtree`, `nunito`, `plus-jakarta-sans`, `space-grotesk`, `space-mono`, `fraunces`, `orbitron`, `jetbrains-mono`, `sora`, optionally followed by a generic fallback (`"fraunces, serif"`). Prefer the school's own families (at most two per school, held in `SCHOOLS`). An unknown family exits 2.
+Fonts are the type axis tokens `font.family.body` and `font.family.heading`, the Type scale rows of the DESIGN.md template; mark them `"proposed": true` when DESIGN.md has no such row. A direction that sets neither uses its school's families (body first, heading second), and the page previews them. Whenever `type` is picked, `pick.json` carries the fonts the page showed as `font.family.*` entries in `tokenDiff`. Only a `font.family.*` token may hold a font family. A family uses the bundled family ids only: `inter`, `inter-tight`, `figtree`, `nunito`, `plus-jakarta-sans`, `space-grotesk`, `space-mono`, `fraunces`, `orbitron`, `jetbrains-mono`, `sora`, optionally followed by a generic fallback (`"fraunces, serif"`). Prefer the school's own families (at most two per school, held in `SCHOOLS`). An unknown family exits 2.
 
 ## Procedure
 
@@ -69,7 +71,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/directions.mjs" --resolve "<line>" --directi
 
 It writes `pick.json` into the same run directory and prints its path. Exit 2 means the line is malformed or names an unknown id: show stderr and ask for the line again. The script reports every number; do not compute any yourself.
 
-`pick.json` (schema 1) holds `pick`, `tokenDiff` (`added`, `removed`, `changed`, in the `rounds.json` shape), `contrastWarnings`, `impact` and `wontCarry`. In `tokenDiff`, a name ending in `@dark` is that token's dark-theme value; the bare name is its light value.
+`pick.json` (schema 1) holds `pick`, `tokenDiff` (`added`, `removed`, `changed`, in the `rounds.json` shape), `contrastWarnings`, `impact` and `wontCarry`. In `tokenDiff`, a name ending in `@dark` is that token's dark-theme value; the bare name is its light value. `font.family.body` and `font.family.heading` are Type scale rows: added when DESIGN.md has none, changed when it does.
 
 ## Apply
 
