@@ -68,7 +68,7 @@
         }
       },
       "type": {
-        "heading": "fraunces, serif",
+        "font.family.heading": { "value": "fraunces, serif", "proposed": true },
         "body": "1.25rem"
       },
       "shape": {

@@ -365,13 +365,17 @@ test("resolvePick writes pick.json schema 1 with tokenDiff in the rounds.json sh
   const byName = Object.fromEntries(p.tokenDiff.changed.map((c) => [c.name, c]));
   assert.deepEqual(byName["color.accent"], { name: "color.accent", from: "#1d4ed8", to: "#ff3b00" });
   assert.deepEqual(byName["color.accent@dark"], { name: "color.accent@dark", from: "#93b4ff", to: "#ff6a3d" });
-  assert.deepEqual(byName["heading"], { name: "heading", from: "1.5rem", to: "fraunces, serif" });
+  assert.equal(byName["heading"], undefined, "a font family never replaces the heading size");
   assert.deepEqual(byName["dur.fast"], { name: "dur.fast", from: "150ms", to: "300ms" });
   assert.deepEqual(byName["space.4"], { name: "space.4", from: "16px", to: "20px" });
   assert.equal(byName["radius.md"], undefined, "shape=current changes nothing");
+  // paper sets font.family.heading; its body font is the editorial school's first family
+  const editorial = SCHOOLS.find((s) => s.id === "editorial").fonts[0];
   assert.deepEqual(p.tokenDiff.added, [
     { name: "color.glow", value: "#ffe4d6" },
     { name: "color.glow@dark", value: "#3a1a10" },
+    { name: "font.family.body", value: `${editorial}, serif` },
+    { name: "font.family.heading", value: "fraunces, serif" },
   ]);
   assert.deepEqual(p.tokenDiff.removed, []);
   assert.ok(Array.isArray(p.contrastWarnings));
@@ -828,7 +832,7 @@ test("invalid input exits 2 and writes nothing", () => {
   }
   assert.equal(existsSync(join(proj, ".artist")), false);
   const d = valid();
-  d.directions[2].type.body = "Comic Sans, serif";
+  d.directions[2].type["font.family.heading"] = { value: "Comic Sans, serif", proposed: true };
   assert.equal(render(tmpJson(d), proj).status, 2);
   const noMd = mkdtempSync(join(tmpdir(), "dirn-"));
   assert.equal(render(DJ, noMd).status, 2);

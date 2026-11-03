@@ -225,6 +225,44 @@ const onlyKeys = (o, keys, reason, where) => {
     if (!keys.includes(k)) fail(reason, `unexpected key ${JSON.stringify(k)} in ${where}`);
 };
 const PROPOSED_BASE = /^(?:space|spacing)[.-]|^--/;
+const FONT_TOKEN = /^font\.family\./;
+
+// The kind of value a token holds, or null when it is none the grammar names (empty, clamp(), vw, none):
+// such a token is checked by name only (ARCH-DIRECTIONS-05).
+const UNSHAPED = /^(?:none|auto|normal|inherit|initial|unset|revert|transparent|currentcolor)$/i;
+function shapeOf(value) {
+  const v = String(value ?? "").trim();
+  if (!v || UNSHAPED.test(v)) return null;
+  if (/^-?0*\.?0+$/.test(v)) return "zero";
+  if (/^-?(?:\d+\.?\d*|\.\d+)m?s$/.test(v)) return "duration";
+  if (LEN.test(v)) return "length";
+  if (NUM.test(v)) return "number";
+  if (EASING.test(v) || (KEYWORD.test(v) && v !== "inset")) return "easing";
+  if (!isTerm(v) && FAMILY.test(v)) return "family";
+  return null;
+}
+const sameShape = (a, b) =>
+  a === b ||
+  (a === "zero" && (b === "length" || b === "number")) ||
+  (b === "zero" && (a === "length" || a === "number"));
+
+// A value keeps the kind of the token it replaces, so a font family never lands in a type size.
+function checkKind(where, name, value, known) {
+  const shape = shapeOf(value);
+  const was = known ? shapeOf(known.value) : null;
+  const ok = was ? sameShape(shape, was) : (shape === "family") === FONT_TOKEN.test(name);
+  if (!ok)
+    fail(
+      "token-kind-mismatch",
+      was
+        ? `${where}: ${JSON.stringify(value)} does not match the ${was} it replaces (${JSON.stringify(known.value)})`
+        : `${where}: a font family goes only on a font.family.* token, and a font.family.* token holds only a family`,
+    );
+}
+
+// The axis each token group belongs to; a group missing here (component variables, unclassified names) may sit
+// on any axis. base keeps its own spacing/component rule.
+const AXIS_OF = { type: "type", motion: "motion", radius: "shape", elevation: "shape", spacing: "base" };
 
 function checkEntry(axis, name, entry, cur, opts) {
   const where = `${axis}.${name}`;
@@ -244,6 +282,9 @@ function checkEntry(axis, name, entry, cur, opts) {
   }
   const hasMode = "light" in o || "dark" in o;
   const colour = known ? known.colour : hasMode || (typeof o.value === "string" && isColour(o.value.trim()));
+  const owner = colour ? null : AXIS_OF[groupOf(name, cur, o)];
+  if (axis !== "base" && owner && owner !== axis)
+    fail("axis-kind-mismatch", `${where}: a ${groupOf(name, cur, o)} token belongs on ${owner}`);
   if (colour) {
     // contrast is computed from palette only, so a colour elsewhere would escape the badges
     if (axis !== "palette") fail("colour-off-palette", `${where}: colour tokens belong on palette`);
@@ -257,6 +298,7 @@ function checkEntry(axis, name, entry, cur, opts) {
     if (hasMode || !("value" in o)) fail("entry-shape", `${where}: a non-colour token carries a single value`);
     if (known?.kind === "component" && cur.tokens.get(o.value)?.kind === "semantic") return;
     checkCssValue(o.value, opts);
+    if (known?.kind !== "component") checkKind(where, name, o.value, known);
   }
 }
 
@@ -612,6 +654,10 @@ export function resolvePick({ line, directions, current, inventory = null, reuse
     if (pick[axis] === "current") continue;
     for (const [name, entry] of Object.entries(byId.get(pick[axis])[axis])) merged.set(name, { entry, axis });
   }
+  // The fonts the page previews for the picked type direction travel with the pick.
+  if (pick.type !== "current")
+    for (const [name, fam] of Object.entries(schoolFontsOf(byId.get(pick.type))))
+      if (!merged.has(name)) merged.set(name, { entry: fam, axis: "type" });
   const added = [];
   const changed = [];
   const touched = [];
@@ -684,15 +730,20 @@ const isFamily = (v) => typeof v === "string" && !isTerm(v.trim()) && FAMILY.tes
 const isModal = (e) => isObj(e) && typeof e.light === "string";
 const GENERIC_FOR = { fraunces: "serif", "space-mono": "monospace", "jetbrains-mono": "monospace" };
 const stack = (fam) => `${fam}, ${GENERIC_FOR[fam] ?? "sans-serif"}`;
-const ffName = (name) => `--ff-${name.replace(/[^A-Za-z0-9_-]/g, "-")}`;
+// font.family.body/heading drive the sample screen's --ff-body/--ff-heading.
+const ffName = (name) => `--ff-${name.replace(FONT_TOKEN, "").replace(/[^A-Za-z0-9_-]/g, "-")}`;
+// The fonts a direction's type axis sets unless its own font.family.* entries say otherwise: its school's pair
+// (ARCH-DIRECTIONS-12). The preview, the specimen and pick.json all read them from here.
+const schoolFontsOf = (d) => {
+  const [body, heading = body] = SCHOOL.get(d.school).fonts;
+  return { "font.family.body": stack(body), "font.family.heading": stack(heading) };
+};
 
 // One axis of one direction as CSS declarations for a mode ("light" carries every non-colour value).
 function axisDecls(d, axis, cur, mode, opts) {
   const out = [];
-  if (axis === "type" && mode === "light") {
-    const fonts = SCHOOL.get(d.school).fonts;
-    out.push(`--ff-body:${stack(fonts[0])}`, `--ff-heading:${stack(fonts[1] ?? fonts[0])}`);
-  }
+  if (axis === "type" && mode === "light")
+    for (const [name, fam] of Object.entries(schoolFontsOf(d))) out.push(`${ffName(name)}:${fam}`);
   for (const [name, entry] of Object.entries(d[axis] ?? {})) {
     const v = cssVar(name, cur);
     if (!v) continue;
@@ -782,8 +833,14 @@ const SLOTS = {
   sp2: { names: ["space.2"], kinds: ["spacing"], match: [/./], skip: NOT_SPACE, ideal: 8 },
   sp4: { names: ["space.4"], kinds: ["spacing"], match: [/./], skip: NOT_SPACE, ideal: 16 },
   radius: { names: ["radius.md"], kinds: ["spacing", "type", "motion"], match: [/radius|round|corner/i], ideal: 8 },
-  body: { names: ["body"], kinds: ["type"], match: [/body|base|text|default|\bp\b|md/i, /./], ideal: 16 },
-  head: { names: ["heading"], kinds: ["type"], match: [/head|title|display|h[1-3]|xl|lg/i, /./], ideal: 24 },
+  body: { names: ["body"], kinds: ["type"], match: [/body|base|text|default|\bp\b|md/i, /./], size: true, ideal: 16 },
+  head: {
+    names: ["heading"],
+    kinds: ["type"],
+    match: [/head|title|display|h[1-3]|xl|lg/i, /./],
+    size: true,
+    ideal: 24,
+  },
   dur: { names: ["dur.fast"], kinds: ["motion"], match: [/./], value: /^[\d.]+m?s$/, ideal: 150 },
   ease: { names: ["ease.out"], kinds: ["motion"], match: [/./], value: /^(?:cubic-bezier\(|ease|linear|steps\()/ },
   shadow: { names: ["shadow.md"], kinds: ["spacing", "type", "motion"], match: [/shadow|elevation/i] },
@@ -801,7 +858,8 @@ function slotToken(cur, slot) {
     (t) =>
       slot.kinds.includes(t.kind) &&
       !slot.skip?.test(t.name) &&
-      (!slot.value || slot.value.test(String(t.value).trim())),
+      (!slot.value || slot.value.test(String(t.value).trim())) &&
+      !(slot.size && isFamily(t.value)),
   );
   for (const re of slot.match) {
     const hits = pool.filter((t) => re.test(t.name));
@@ -848,7 +906,10 @@ function effectiveOf(cur, d) {
   const m = new Map();
   for (const t of cur.tokens.values())
     if (t.kind !== "component") m.set(t.name, t.colour ? { light: t.light, dark: t.dark } : t.value);
-  if (d) for (const a of MIX_AXES) for (const [n, e] of Object.entries(d[a])) m.set(n, e);
+  if (d) {
+    for (const [n, fam] of Object.entries(schoolFontsOf(d))) m.set(n, fam);
+    for (const a of MIX_AXES) for (const [n, e] of Object.entries(d[a])) m.set(n, e);
+  }
   return m;
 }
 
