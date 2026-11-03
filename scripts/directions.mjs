@@ -229,7 +229,8 @@ const FONT_TOKEN = /^font\.family\./;
 
 // The kind of value a token holds, or null when it is none the grammar names (empty, clamp(), vw, none):
 // such a token is checked by name only (ARCH-DIRECTIONS-05).
-const UNSHAPED = /^(?:none|auto|normal|inherit|initial|unset|revert|transparent|currentcolor)$/i;
+const UNSHAPED =
+  /^(?:none|auto|normal|inherit|initial|unset|revert|transparent|currentcolor|bold|bolder|lighter|italic|oblique)$/i;
 function shapeOf(value) {
   const v = String(value ?? "").trim();
   if (!v || UNSHAPED.test(v)) return null;
@@ -282,9 +283,9 @@ function checkEntry(axis, name, entry, cur, opts) {
   }
   const hasMode = "light" in o || "dark" in o;
   const colour = known ? known.colour : hasMode || (typeof o.value === "string" && isColour(o.value.trim()));
-  const owner = colour ? null : AXIS_OF[groupOf(name, cur, o)];
-  if (axis !== "base" && owner && owner !== axis)
-    fail("axis-kind-mismatch", `${where}: a ${groupOf(name, cur, o)} token belongs on ${owner}`);
+  const group = colour ? null : groupOf(name, cur, o);
+  if (axis !== "base" && AXIS_OF[group] && AXIS_OF[group] !== axis)
+    fail("axis-kind-mismatch", `${where}: a ${group} token belongs on ${AXIS_OF[group]}`);
   if (colour) {
     // contrast is computed from palette only, so a colour elsewhere would escape the badges
     if (axis !== "palette") fail("colour-off-palette", `${where}: colour tokens belong on palette`);

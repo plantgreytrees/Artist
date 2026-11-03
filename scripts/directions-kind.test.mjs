@@ -62,6 +62,17 @@ test("a font family goes only on a font.family token, and a font.family token ho
   );
 });
 
+test("a DESIGN.md value of no known kind (clamp(), a keyword) is checked by name only", () => {
+  const loose = currentFrom(
+    readFileSync(join(fx, "DESIGN.md"), "utf8")
+      .replace("| heading | 1.5rem |", "| heading | clamp(1.25rem, 2vw, 2rem) |")
+      .replace("| body | 1rem |", "| body | bold |"),
+  );
+  assert.doesNotThrow(() => validateDirections(withEntry("type", "heading", "1.75rem"), loose));
+  assert.doesNotThrow(() => validateDirections(withEntry("type", "body", "700"), loose));
+  throwsNamed(() => validateDirections(withEntry("type", "heading", "fraunces, serif"), loose), "token-kind-mismatch");
+});
+
 test("the CSS grammar still runs first, so a malformed value keeps reason css-value", () => {
   for (const f of ["css-brace.json", "css-semicolon.json", "css-url.json", "css-expression.json"])
     throwsNamed(() => validateDirections(json("invalid", f), cur), "css-value");
