@@ -3,7 +3,7 @@
 > and `/architect --update plugin` should be run.
 
 # Plugin architecture
-_Last verified: 2026-10-25 at `88d9255` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md)_
+_Last verified: 2026-11-05 at `4636d6f` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md)_
 
 ## In plain English
 Artist is a Claude Code plugin that designs, builds and polishes UI for web
@@ -51,7 +51,7 @@ flowchart LR
 | ARCH-PLUGIN-04/05 | Two pinned MCPs, headless, isolated, telemetry off | owner chose thin core; supply-chain and token cost | bundling all 16 |
 | ARCH-PLUGIN-06 | Keys only via sensitive `userConfig` | keeps secrets out of files | env vars in `.mcp.json` |
 | ARCH-PLUGIN-07/08 | Four workflow skills plus web/mobile reference packs | owner chose web and mobile from day one; packs load only when needed | one giant skill; separate mobile plugin |
-| ARCH-PLUGIN-09/10/11 | Isolated read-only critic, one per round, NOT ISOLATED fallback | reduces self-grading bias; passes craftsman's guard via a `builtinAgents` line | in-session self-critique |
+| ARCH-PLUGIN-09/42/43 (42 supersedes 10, 43 supersedes 11) | Isolated read-only critic attempted once in every round; its rubric is a staged in-project copy; a NOT ISOLATED round records why (`isolationReason`) | reduces self-grading bias; passes craftsman's guard via a `builtinAgents` line at the session's git root; craftsman's unit-scope guard denies reads outside the project; 8 of 11 recorded rounds were self-graded for these two reasons | in-session self-critique; a rubric read from the plugin cache; skipping the attempt after one block |
 | ARCH-PLUGIN-12/24 | Fixed 8-dimension rubric; stop at all ≥4 + axe 0 serious + LCP ≤2.5 s + CLS ≤0.1 + stable CWV + 0 unjustified reuse-check findings (components, layouts, colours, packages, spacing, motion, reduced-motion), max 3 rounds (24 supersedes 13) | owner chose this bar; turns "great" into something checkable | avg ≥4.5 with 5 rounds; avg ≥3.5 with 2 rounds |
 | ARCH-PLUGIN-14/22 | `design-system` is sole writer of DESIGN.md, which now inventories Components and Layouts (name, path, use) beside the colour tokens (22 supersedes 15) | one source of truth shared with craftsman's reviewer; reuse needs a list to check against | every skill edits tokens |
 | ARCH-PLUGIN-23 | Reuse existing components, layouts, colours and installed npm packages (e.g. chart.js) wherever they fit; anything new, including a new dependency, needs a one-line justification (23 supersedes 16) | owner asked that the AI use what exists, within reason; the justification is the "within reason" | prose instructions plus critic only; advisory-only check |
@@ -95,12 +95,15 @@ sequenceDiagram
 - **Cost per page.** Three rounds roughly triples the cost of a single pass.
   Revisit the cap if pages routinely need all three.
 - **Pinned MCPs drift stale.** Bump them deliberately, with an eval run.
-- **Critic in craftsman projects.** It needs one config line there. Without it,
-  rounds run NOT ISOLATED.
+- **Critic in craftsman projects.** It needs the `builtinAgents` line in the
+  `craftsman.config.json` at the session's own git root (craftsman reads no parent
+  repo's config, so a submodule needs its own). `scripts/critic-prep.mjs` warns
+  before round 1 when it is missing and stages the rubric inside the project.
+  Without the line, rounds run NOT ISOLATED and say why.
 
 ## Glossary
 - **Round**: one build → measure → critique pass.
-- **NOT ISOLATED**: the critique ran in the building session, not a fresh agent.
+- **NOT ISOLATED**: the critique ran in the building session, not a fresh agent; the round records `isolationReason` (`allowlist-missing`, `no-config-at-root`, `config-unreadable`, `scope-blocked`, `unreadable-input`, `malformed-reply`, `dispatch-failed`).
 - **CWV**: Core Web Vitals (LCP, CLS).
 - **Token**: a named design value (colour, size, spacing) in DESIGN.md.
 

@@ -33,7 +33,7 @@ units:
       read: [skills/create/references/rubric.md, scripts/review-html.test.mjs, scripts/fixtures/report.sample.json]
       docs: [docs/architecture/verify.rules.md, docs/architecture/plugin.rules.md]
       write: [scripts/critic-prep.mjs, scripts/critic-prep.test.mjs]
-    arch: [ARCH-VERIFY-11, ARCH-PLUGIN-03, ARCH-PLUGIN-11, ARCH-PLUGIN-12]
+    arch: [ARCH-VERIFY-11, ARCH-VERIFY-29, ARCH-PLUGIN-03, ARCH-PLUGIN-43, ARCH-PLUGIN-12]
     tooling: { implementer: implementer, gates: [security-auditor], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
   - id: 2
     scope_id: review-isolation-badge
@@ -46,7 +46,7 @@ units:
       read: [scripts/review-html.mjs, scripts/review-html.test.mjs, scripts/fixtures/report.sample.json]
       docs: [docs/architecture/verify.rules.md]
       write: [scripts/review-html.mjs, scripts/review-html.test.mjs]
-    arch: [ARCH-VERIFY-10, ARCH-VERIFY-11, ARCH-VERIFY-17]
+    arch: [ARCH-VERIFY-10, ARCH-VERIFY-11, ARCH-VERIFY-28]
     tooling: { implementer: implementer, gates: [], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
   - id: 3
     scope_id: create-critic-prose
@@ -59,7 +59,7 @@ units:
       read: [skills/create/SKILL.md, agents/design-critic.md, README.md, CHANGELOG.md, scripts/critic-prep.mjs, scripts/directions.test.mjs, skills/create/references/rubric.md]
       docs: [docs/architecture/plugin.rules.md, docs/architecture/directions.rules.md, docs/architecture/verify.rules.md]
       write: [skills/create/SKILL.md, agents/design-critic.md, README.md, CHANGELOG.md, scripts/critic-prep-wiring.test.mjs, scripts/directions.test.mjs]
-    arch: [ARCH-PLUGIN-08, ARCH-PLUGIN-09, ARCH-PLUGIN-10, ARCH-PLUGIN-11, ARCH-PLUGIN-12, ARCH-PLUGIN-17, ARCH-PLUGIN-24, ARCH-DIRECTIONS-01, ARCH-DIRECTIONS-13, ARCH-VERIFY-11]
+    arch: [ARCH-PLUGIN-08, ARCH-PLUGIN-09, ARCH-PLUGIN-12, ARCH-PLUGIN-17, ARCH-PLUGIN-24, ARCH-PLUGIN-42, ARCH-PLUGIN-43, ARCH-DIRECTIONS-16, ARCH-DIRECTIONS-13, ARCH-VERIFY-11]
     tooling: { implementer: implementer, gates: [], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
 ---
 
@@ -76,7 +76,7 @@ Taken in an autonomous run under the owner's standing preference (take the recom
 - **D4 — conventional, the repo settles it.** kebab-case reason codes as `directions.mjs` exit reasons; new script beside its tests (ARCH-VERIFY-11); no new skill or agent file (`directions.test.mjs:999-1000` pins exactly four skills and one agent).
 
 ## Precondition — routed to /architect before /orchestrate
-- [ ] 0.1 `/architect investigate-not-isolated-criti` (autonomous: recommended options; it also publishes the interactive visual artifact of all changes). Amend, as decided rules with new or revised ids: **ARCH-DIRECTIONS-01** check (the Loop and Stop condition are pinned by sha256 and re-pinned by a plan that deliberately changes the loop; the directions step itself changes neither), and the "unchanged" wording in -03 and -10; **ARCH-PLUGIN-10** (one dispatch attempt in every round, never parallel; the round records `isolationReason`); **ARCH-PLUGIN-11** (the rubric in the brief is the project's staged copy); **ARCH-PLUGIN-40** check ("critic brief unchanged" becomes "the brief gains no uniformity ratio"); **ARCH-VERIFY-17** (the badge shows the reason; a scored round without `isolated: true` is badged); add a verify rule for `critic-prep.mjs` (byte-identical staged copy, contained in the project, warns and exits 0, silent outside craftsman projects, never writes craftsman config). → accept: `arch-check.mjs lint` PASS; then add the new ids to each unit's `arch:` and re-run `arch-check.mjs scope`.
+- [x] 0.1 DONE 2026-11-05 (`/architect --update`, autonomous: recommended options): ARCH-DIRECTIONS-01 → **-16**, ARCH-PLUGIN-10 → **-42**, -11 → **-43**, ARCH-VERIFY-17 → **-28**, new **ARCH-VERIFY-29** (critic-prep), ARCH-PLUGIN-40 check and the "unchanged" wording in ARCH-DIRECTIONS-03/-10 fixed in place; `arch-check.mjs lint` PASS (88 rules); units' `arch:` updated to these ids. Original scope — `/architect investigate-not-isolated-criti` (also publishes the interactive visual artifact of all changes). Amend, as decided rules with new or revised ids: **ARCH-DIRECTIONS-01** check (the Loop and Stop condition are pinned by sha256 and re-pinned by a plan that deliberately changes the loop; the directions step itself changes neither), and the "unchanged" wording in -03 and -10; **ARCH-PLUGIN-10** (one dispatch attempt in every round, never parallel; the round records `isolationReason`); **ARCH-PLUGIN-11** (the rubric in the brief is the project's staged copy); **ARCH-PLUGIN-40** check ("critic brief unchanged" becomes "the brief gains no uniformity ratio"); **ARCH-VERIFY-17** (the badge shows the reason; a scored round without `isolated: true` is badged); add a verify rule for `critic-prep.mjs` (byte-identical staged copy, contained in the project, warns and exits 0, silent outside craftsman projects, never writes craftsman config). → accept: `arch-check.mjs lint` PASS; then add the new ids to each unit's `arch:` and re-run `arch-check.mjs scope`.
 
 ## Scope Steps (executable core)
 
@@ -105,7 +105,7 @@ Depends on: critic-prep-script, review-isolation-badge (and Precondition 0.1)
 - [ ] 3.5 [F4] Finish: the rounds.json example (`:74-78`) shows `isolationReason`; the report line (`:84`) lists each NOT ISOLATED round with its reason → accept: both mention `isolationReason`
 - [ ] 3.6 [F6 · ARCH-PLUGIN-09, -17] `agents/design-critic.md`: Brief step 1 reads the rubric at the path given, falling back to the plugin path only when none is given; add a step: if any input cannot be read, reply with the single line `UNREADABLE: <path>` and nothing else. Keep `tools: Read, Glob` and the untrusted-data sentence → accept: 3.1 (d) green
 - [ ] 3.7 [RC1 · F2] `README.md` "Craftsman setup" (`:47-50`): the allowlist must be in `craftsman.config.json` at the git root of the session (a submodule or nested repo needs its own file; craftsman does not read a parent's), `execution.agentMode: "subagents"` also works, an `/orchestrate` unit must list `.artist/**` and `docs/design/DESIGN.md` in `scope.read`, and what NOT ISOLATED and its reason mean in `review.html` → accept: 3.1 (e) green
-- [ ] 3.8 [Loop pin · ARCH-DIRECTIONS-01 as amended by 0.1] In `scripts/directions.test.mjs:984-994` replace the `## Loop (max 3 rounds)` sha256 with the value the test reports for the final Loop text and retitle the test so it says the Loop and Stop condition match their pinned text (re-pin on a deliberate loop change). Leave the Stop condition pin `326d65b9…` and every other assertion as is. Run `node --test scripts/*.test.mjs` and `wc -l skills/create/SKILL.md` → accept: only the Loop pin and the title changed; suite exit 0; SKILL.md under 500 lines (ARCH-PLUGIN-08)
+- [ ] 3.8 [Loop pin · ARCH-DIRECTIONS-16] In `scripts/directions.test.mjs:984-994` replace the `## Loop (max 3 rounds)` sha256 with the value the test reports for the final Loop text and retitle the test so it says the Loop and Stop condition match their pinned text (re-pin on a deliberate loop change). Leave the Stop condition pin `326d65b9…` and every other assertion as is. Run `node --test scripts/*.test.mjs` and `wc -l skills/create/SKILL.md` → accept: only the Loop pin and the title changed; suite exit 0; SKILL.md under 500 lines (ARCH-PLUGIN-08)
 - [ ] 3.9 [CHANGELOG, last] One new `## [Unreleased]` bullet beside the existing ones (no existing bullet covers the critic loop): the critic gets a staged in-project rubric, a preflight warns when craftsman would block it, rounds record why they were not isolated; Rollback sentence in the file's style → accept: one new bullet, mentions `isolationReason`
 
 ### Not a unit — routed to /sync-docs --all investigate-not-isolated-criti
