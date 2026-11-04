@@ -2,7 +2,7 @@
 slug: create-craft-ceiling
 status: pursue-with-changes
 verdict: pursue-with-changes
-confidence: medium
+confidence: high
 depth: standard
 isolation: isolated
 created: 2026-11-04
@@ -47,25 +47,66 @@ output over current `create` output in a stated majority, while every existing
 gate (axe, CWV, reuse-check, rubric ≥4) still passes.
 
 ## Verdict
-**PURSUE-WITH-CHANGES** (medium), as a **smallest slice only**: baseline and
-quality eval first, then make the unobservable rubric anchors observable (dark and
+**PURSUE-WITH-CHANGES** (high for the direction and sequencing; the craft pack's
+effect size stays UNPROVEN and is gated behind a measurement). Do the **smallest
+slice only**: first find out why most critic rounds run NOT ISOLATED, then a
+quality eval, then make the unobservable rubric anchors observable (dark and
 focus captures), fix the Motion-evidence rule contradiction, then a measured,
 stack-neutral craft pack. Defer best-of-N layouts, a layout axis for directions,
-and component specimens (a separate `design-system` idea). As pitched (one bundle
-that raises the bar, adds a layout axis and specimens) it strains ARCH-PLUGIN-11,
-12, 14, 37 and ARCH-DIRECTIONS-05/06 and rests on a weak judge. **Most likely to
-flip it:** existing `.artist` runs in the owner's projects (Gleam, Loost-Gallery)
-already show Distinctiveness at 5, or the owner is satisfied with current output;
-then DEFER, keeping only the capture and Motion-rule fix.
+a "drive to 5" criterion, and component specimens (a separate `design-system`
+idea). As pitched (one bundle) it strains ARCH-PLUGIN-11, 12, 14, 37 and
+ARCH-DIRECTIONS-05/06 and rests on a weak judge.
+
+The earlier flip condition was tested on 2026-11-04 and did **not** fire: across
+9 recorded rounds in Gleam and Loost-Gallery, Distinctiveness never reached 5
+(see Run-data evidence), and the owner names the gap as generic/templated output,
+thin motion and non-reusable components. **Fact most likely to flip it now:** the
+quality eval showing the pairwise judge agrees with the owner on under ~70% of
+blind pairs (then no craft or capture change can be validated; stop at the
+isolation fix and the capture/Motion-rule fixes).
 
 | criterion | score 1–5 | evidence |
 |---|---|---|
-| value (problem is real and frequent) | 3 | real evidence gap (`rubric.md:23,37` vs `verify.mjs:270`); "exceptional" demand rests on one pre-Artist spike (`artist-ui-plugin.md:219-223`) |
-| system fit (aligns with architecture + direction) | 3 | bundle scores 2 (strains ARCH-PLUGIN-11/12/14/37, DIRECTIONS-05/06); the slice scores 4 |
+| value (problem is real and frequent) | 4 | 9 rounds in 2 projects: Distinctiveness max 4 (web) / 3 (mobile), never 5; Loost never met the stop condition; owner confirms generic output, thin motion, non-reusable components; rubric/capture gap (`rubric.md:23,37` vs `verify.mjs:270`) |
+| system fit (aligns with architecture + direction) | 4 | the slice fits: extra dark/focus screenshots are still "screenshots" under ARCH-PLUGIN-11, only ARCH-VERIFY-02 needs a schema amendment; the bundle scores 2 (strains ARCH-PLUGIN-11/12/14/37, DIRECTIONS-05/06) |
 | cost (build + maintain) — 5 = cheap | 3 | slice: one new reference file, capture change with a schema bump, one eval; bundle touches 15+ files |
 | risk (blast radius, failure modes) — 5 = low | 3 | cap exhaustion, critic Goodhart drift, `[data-theme]` sites ignoring `emulateMedia` |
 | reversibility — 5 = trivially undone | 4 | prompt pack and eval trivially reversible; report.json schema bump less so |
-| evidence strength (research + repo proof) | 2 | repo claims verified; no measurement of current `create` quality; research is preprint-heavy and partly non-web-UI |
+| evidence strength (research + repo proof) | 4 | repo claims verified twice (critic and root); real run data read; official `frontend-design` text read; remaining UNPROVEN: judge–owner agreement, craft-pack effect size, why rounds run NOT ISOLATED |
+
+## Run-data evidence (read 2026-11-04, scores only, with the owner's permission)
+Rubric scores per round (Hier/Type/Space/Colour/Distinct/Resp/A11y/Motion):
+
+| sequence | round | scores | isolated |
+|---|---|---|---|
+| Gleam `.artist/overview-home` | 1 | 3/3/3/3/3/3/3/3 | no |
+| Gleam `ui_marketing/.artist` | 1 | 3/4/3/4/4/4/4/4 | no |
+| | 2 | 4/4/4/4/4/3/4/4 | no |
+| | 3 | 4/4/4/4/4/4/4/4 (stop met) | no |
+| Gleam `ui_marketing/.artist/polish` | 1 | 4/4/4/4/4/4/4/4 (stop met) | no |
+| Loost-Gallery `rounds-review-tags-first-stage` | 1 | 4/3/3/4/3/3/3/3 | yes |
+| Loost-Gallery `rounds-tag-surfaces-polish` | 1 | 3/3/2/3/3/3/3/4 | yes |
+| | 2 | 4/4/3/4/3/4/3/4 | no |
+| | 3 | 3/4/3/4/3/3/3/3 (cap, unmet) | yes |
+
+What it shows (n = 9 rounds, 2 projects; small, treat as indicative):
+- **Distinctiveness never reaches 5** (mean 3.4): 4 on web in 5 of 6 rounds, 3 in
+  every mobile (Loost) round. The "ceiling at 4" is real on web; on mobile the
+  problem is not the ceiling but never reaching 4.
+- **The loop does not converge on mobile**: Loost's polish run regressed from
+  round 2 to round 3 and hit the 3-round cap with Spacing, Distinctiveness,
+  Accessibility, Responsiveness and Motion all at 3. Refinement is not monotonic
+  (also Gleam round 2 Responsiveness 4 → 3).
+- **6 of 9 rounds were NOT ISOLATED**, so most scores are self-graded by the
+  builder, and the web "all 4s" plateaus are exactly what a self-grader produces.
+  Both projects' `craftsman.config.json` already list `artist:design-critic` in
+  `execution.builtinAgents` (Gleam `:168`, Loost-Gallery `:16`), so the allowlist
+  is not the cause; the cause is UNPROVEN.
+- **Mobile runs are `manual-screenshots` mode** (`runs/20261101T2040Z/report.json`:
+  axe and CWV "not measured"), 4 hand-taken captures including a `focus.png`: the
+  owner already works around the missing state capture by hand.
+- Motion scored 3–4 on every round while being judged "from code and DESIGN.md",
+  the contradiction found at `plugin.rules.md:38` vs `:21`.
 
 ## Overlap & prior work
 - **Extends** `docs/ideas/design-directions.md` (shipped, token-delta directions,
@@ -103,20 +144,35 @@ then DEFER, keeping only the capture and Motion-rule fix.
   supports Vue); a React-worded craft pack would repeat it.
 
 ## Research
-- Anthropic `frontend-design` skill: anti-default guidance (avoid Inter and purple
-  gradients, commit to a direction); official text unverified, third-party only.
-  Generic without a brief, can conflict with an existing design system.
-  https://wmedia.es/en/tips/claude-code-frontend-design-skill ·
-  https://findskill.ai/blog/claude-frontend-design-skill/
-- Homogenisation: https://arxiv.org/abs/2603.13036 · https://arxiv.org/pdf/2607.22928 ·
-  prompting and parameters shift concept diversity only to a limited extent:
+- Anthropic `frontend-design` skill, **official text read**
+  (https://raw.githubusercontent.com/anthropics/skills/main/skills/frontend-design/SKILL.md):
+  a two-pass process (a compact token plan checked against the brief for generic
+  defaults, then build), self-critique with screenshots, a list of "AI tells"
+  (identical rounded cards, eyebrow labels, cream-and-terracotta), "spend boldness
+  in one place", motion limited to one deliberate moment, a floor of responsive
+  layout, visible focus and reduced motion. It does **not** cover dark mode or
+  visual specs for hover/loading/disabled states, and has no design system. So
+  a craft pack would partly duplicate it and must not contradict it: its
+  "one deliberate moment" motion rule conflicts with the ambitious schools in
+  `directions.md:114-129`, and a pack should add only what it lacks (layout
+  primitives, state coverage, type pairing, system conformance).
+- Homogenisation: https://arxiv.org/abs/2603.13036 (abstract read: the remedy it
+  proposes is "productive friction", i.e. a human choosing against defaults, not
+  a prompt; whether it tests prompting or exemplars is not stated in the
+  abstract, UNPROVEN) · https://arxiv.org/pdf/2607.22928 · prompting and
+  parameters shift concept diversity only to a limited extent:
   https://codesign.berkeley.edu/papers/ma-llmdiverse-JCISE (general design, not UI).
+  Net: this supports the shipped directions-and-pick flow (human choice) more than
+  a craft prompt pack, so the pack is the weakest-evidenced part of the slice.
 - VLM critics trail human designers: https://arxiv.org/abs/2407.08850 (UICrit) ·
   https://arxiv.org/pdf/2412.16829 · https://arxiv.org/pdf/2606.05697 (PerceptUI;
   metric definition UNPROVEN).
-- Critic-in-the-loop beats a single pass for frontend code but costs rounds:
-  https://arxiv.org/pdf/2604.05839. Best-of-N matching self-refine is shown on
-  icon design only, not web UI (UNPROVEN transfer).
+- Critic-in-the-loop beats a single pass for frontend code (abstract read: up to
+  17.8% over three refinement cycles on WebDev Arena requests, metric undefined,
+  baseline is a single pass, no best-of-N): https://arxiv.org/abs/2604.05839. This
+  matches `create`'s 3-round cap but the Loost regression shows rounds are not
+  monotonic in practice. Best-of-N matching self-refine is shown on icon design
+  only, not web UI (UNPROVEN transfer).
 - Judging: pairwise helps when scales are coarse (3–5 points) or calibration is
   unknown, ~3× cost; both modes have position bias, so swap order:
   https://arxiv.org/pdf/2604.11581 · https://arxiv.org/abs/2602.02219.
@@ -139,11 +195,12 @@ A. C needs a validated judge; D belongs to `design-system`.
   Motion "from code and DESIGN.md", but ARCH-PLUGIN-11 (`:21`) and
   `agents/design-critic.md:9-12` give it no code: a real contradiction. `web.md`
   has no craft guidance. Each of these is cheap to fix and fits existing patterns.
-- **Strongest case against** — Nobody has measured the quality of Artist's own
-  output. The only datum predates the loop. Raising the bar on a VLM judge that
-  trails human designers invites Goodhart drift and cap exhaustion.
-- **Hidden assumptions** — (1) Distinctiveness scores cluster at 4: read existing
-  `rounds.json`. (2) A craft pack changes output: 5-prompt A/B, blinded, pairwise.
+- **Strongest case against** — Artist's own scores are mostly self-graded (6 of 9
+  rounds NOT ISOLATED), so the evidence of a ceiling is itself produced by the
+  weak judge. Raising the bar on a VLM judge that trails human designers invites
+  Goodhart drift and cap exhaustion.
+- **Hidden assumptions** — (1) Distinctiveness scores cluster at 4: TESTED, true on
+  web, 3 on mobile, never 5 (n = 9; caveat: self-graded). (2) A craft pack changes output: 5-prompt A/B, blinded, pairwise.
   (3) A pairwise judge agrees with the owner: owner blind-ranks ~10 pairs.
   (4) Dark/focus captures fit the schema: they do not; needs a bump. (5) Ambitious
   output still passes contrast and LCP: compare gate pass rate before and after.
@@ -159,42 +216,57 @@ A. C needs a validated judge; D belongs to `design-system`.
   below.
 
 ## Disputed
-None. Every critic claim was checked: repo claims verified by the critic at their
-lines, and root re-verified the two novel ones (ARCH-PLUGIN-28 vs -11
-contradiction at `plugin.rules.md:38,21`; single light capture per width at
-`verify.mjs:263-270`). The critic's claim that real `.artist` run folders exist in
-Gleam and Loost-Gallery is unverified (outside this repo; a search was not
-completed).
+- **Critic: "the evidence for the problem is thin; nobody has judged Artist's own
+  output."** Softened, with counter-evidence: the run data above (9 rounds,
+  Distinctiveness never 5, Loost never meets the stop condition) plus the owner's
+  stated gaps. The critic could not read those folders; root did, with permission.
+  Caveat kept: n = 9 in 2 projects, and 6 rounds are self-graded.
+- **Critic: "Distinctiveness regularly reaching 5 would flip it to DEFER."** Tested
+  and not met (max 4).
+- Otherwise none: the critic's repo claims were verified by it at their lines, and
+  root re-verified the two novel ones (ARCH-PLUGIN-28 vs -11 at
+  `plugin.rules.md:38,21`; one light capture per width at `verify.mjs:263-270`,
+  and no `emulateMedia`/`colorScheme` anywhere in `scripts/*.mjs`).
 
 ## Recommendations
-1. **Prove the problem (days, no code).** Tabulate rubric scores from existing
-   `rounds.json` in Gleam and Loost-Gallery; get the owner's blind judgement on 5
-   outputs. This is the flip fact.
-2. **Quality eval before any behaviour change.** Blinded, order-swapped pairwise
-   eval against frozen current outputs, validated against the owner's blind picks.
-   An eval, never a stop gate or blended score (ARCH-PLUGIN-40).
-3. **Make anchors observable.** One dark-scheme capture per width (`emulateMedia`
+0. **Diagnose NOT ISOLATED first** (`/investigate`, no code until understood).
+   6 of 9 rounds were self-graded although both projects allowlist the critic.
+   Every score in this doc, and every later eval, is only as good as the judge.
+1. **Quality eval before any behaviour change.** A blinded, order-swapped pairwise
+   eval against frozen current outputs, with ~10 pairs blind-ranked by the owner
+   to measure judge agreement (go/no-go at ~70%). An eval, never a stop gate or
+   blended score (ARCH-PLUGIN-40). Seed it from the Gleam and Loost-Gallery runs.
+2. **Make anchors observable.** One dark-scheme capture per width (`emulateMedia`
    plus a `[data-theme]` toggle) and a focused-element crop of the primary
-   action; report.json schema bump, tests, `review-html.mjs` update. Watch the
-   critic image budget.
-4. **Fix the Motion contradiction.** Amend ARCH-PLUGIN-28 or give the critic a
+   action; report.json schema bump (ARCH-VERIFY-02), tests, `review-html.mjs`
+   update. Watch the critic image budget (3 → 6+ per round). Mobile's manual mode
+   must be able to supply the same captures (Loost already hand-takes `focus.png`).
+3. **Fix the Motion contradiction.** Amend ARCH-PLUGIN-28 or give the critic a
    bounded motion excerpt without the builder's reasoning.
-5. **Craft pack (`skills/create/references/craft.md`).** Stack-neutral (web,
-   Vue/Nuxt, mobile): layout primitives, type pairing, composition, interaction
-   details. A/B against the baseline; keep only if it clears 60%.
-6. **Cut for now:** the layout axis for directions, best-of-N, the "Distinctiveness
-   stretch" criterion (duplicates `rubric.md:25-28`), and component specimens
-   (own idea under `design-system`).
+4. **Craft pack (`skills/create/references/craft.md`), gated.** Stack-neutral (web,
+   Vue/Nuxt, mobile): layout primitives, type pairing, composition, state
+   coverage, interaction detail. Add only what the official `frontend-design`
+   text lacks, and reconcile its one-motion-moment rule with the ambitious
+   schools. Keep only if it clears 60% of blinded pairs over 10+ prompts.
+5. **Cut for now:** the layout axis for directions, best-of-N, a drive-to-5
+   criterion (duplicates `rubric.md:25-28`, and mobile has not reached 4), and
+   component specimens (own `design-system` idea; the owner named non-reusable
+   components as a gap, so propose it next rather than dropping it).
 
 ## Open questions
-- Is the owner's current `create` output satisfying, or is "great" still unmet
-  after the loop and directions? (UNANSWERED; decides DEFER vs proceed.)
-- Should component specimens be proposed as a separate `design-system` idea?
-  (Assumed yes.)
-- Are the Gleam and Loost-Gallery `.artist/runs` folders available to read?
-  (UNANSWERED.)
+- Where does `create` fall short? → **Looks generic or templated; motion or polish
+  is thin; components are not reusable** (owner, 2026-11-04). Applied: confirms the
+  problem, keeps the craft pack and Motion fix, promotes component specimens to a
+  follow-on idea.
+- May the run data in Gleam and Loost be read? → **Yes, those two** (owner,
+  2026-11-04). Applied: Run-data evidence above; Podling and Anthracite unread.
+- Why do rounds run NOT ISOLATED when the critic is allowlisted? UNANSWERED
+  (recommendation 0).
+- Does a pairwise judge agree with the owner's taste? UNANSWERED (recommendation 1).
 
 ## Next step
-`/architect create-craft-ceiling` — scope to recommendations 2–5, with recommendation
-1 as a precondition spike. Reopen the deferred parts (best-of-N, layout axis,
-specimens) only after the eval shows the judge agrees with the owner at ≥~70%.
+`/architect create-craft-ceiling` — scope to recommendations 0–4 in that order,
+recommendation 0 being a precondition (`/investigate` NOT ISOLATED rounds). Then a
+follow-on `/idea` for component specimens under `design-system`. Reopen the
+deferred parts (best-of-N, layout axis, drive-to-5) only after the eval shows the
+judge agrees with the owner at ≥~70%.
