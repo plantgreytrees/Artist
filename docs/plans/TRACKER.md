@@ -25,6 +25,10 @@
 | [design-directions](./design-directions.md) | directions-fonts | scripts/assets/fonts | COMPLETE | all 1 acceptance criteria ticked; merged eb0f6eb (commit 6f55e20) on origin/mai… | 2026-10-27 |
 | [design-directions](./design-directions.md) | directions-render | scripts/directions.mjs (renderer + CLI) | COMPLETE | all 5 acceptance criteria ticked; merged 0256954 (commit e4cb158) on origin/mai… | 2026-10-27 |
 | [design-directions](./design-directions.md) | directions-skills | skills/create + skills/design-system | COMPLETE | all 3 acceptance criteria ticked; merged 8dea4e8 (commit 2cbd4a6) on origin/mai… | 2026-10-27 |
+| [investigate-directions-token-kind](./investigate-directions-token-kind.md) | investigate-directions-token-kind | scripts/directions.mjs | COMPLETE | all 15 acceptance criteria ticked; origin/main f46a9d6 (fix 09cb623, review f8a… | 2026-11-03 |
+| [investigate-not-isolated-criti](./investigate-not-isolated-criti.md) | create-critic-prose | skills/create/SKILL.md + agents/design-critic.md + README.md (+ Loop pin) | PENDING | — | 2026-11-05 |
+| [investigate-not-isolated-criti](./investigate-not-isolated-criti.md) | critic-prep-script | scripts/critic-prep.mjs (rubric staging + dispatch preflight) | PENDING | — | 2026-11-05 |
+| [investigate-not-isolated-criti](./investigate-not-isolated-criti.md) | review-isolation-badge | scripts/review-html.mjs (rubric badge, round pass-through) | PENDING | — | 2026-11-05 |
 | [scrutinise-artist-ui-plugin](./scrutinise-artist-ui-plugin.md) | fix-reuse-check | scripts/reuse-check.mjs | COMPLETE | all 1 acceptance criteria ticked; merged 2954531 (commit 3ed41b8); red 9 pass/5… | 2026-10-25 |
 | [scrutinise-artist-ui-plugin](./scrutinise-artist-ui-plugin.md) | fix-review-html | scripts/review-html.mjs | COMPLETE | all 1 acceptance criteria ticked; merged 7bc6afc (commit 10569d2); root impleme… | 2026-10-25 |
 | [scrutinise-artist-ui-plugin](./scrutinise-artist-ui-plugin.md) | fix-verify | scripts/verify.mjs | COMPLETE | all 1 acceptance criteria ticked; merged 90a4dd8 (commit 2bc9f56); red 4 failin… | 2026-10-25 |
@@ -48,5 +52,6 @@
 | [scrutinise-design-doc-uniformity](./scrutinise-design-doc-uniformity.md) | reuse-check-design-md | scripts/reuse-check.mjs + shared helpers | COMPLETE | all 3 acceptance criteria ticked; 192cf50 on origin/main; suite 175/175 | 2026-10-25 |
 | [scrutinise-design-doc-uniformity](./scrutinise-design-doc-uniformity.md) | review-html-literals | scripts/review-html.mjs | COMPLETE | all 2 acceptance criteria ticked; a41a4b0 on origin/main; suite 175/175 | 2026-10-25 |
 | [scrutinise-design-doc-uniformity](./scrutinise-design-doc-uniformity.md) | token-file-paths | scripts/reuse-check.mjs + design-md/inventory | COMPLETE | all 2 acceptance criteria ticked; a6f08ee on origin/main; suite 189/189 | 2026-10-26 |
+| [scrutinise-investigate-directions-token-kind](./scrutinise-investigate-directions-token-kind.md) | scrutinise-directions-token-kind | scripts/directions.mjs (groupOf, checkKind) | PENDING | — | 2026-11-04 |
 
 <!-- craftsman:ledger:end -->
