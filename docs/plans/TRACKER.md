@@ -27,7 +27,7 @@
 | [design-directions](./design-directions.md) | directions-skills | skills/create + skills/design-system | COMPLETE | all 3 acceptance criteria ticked; merged 8dea4e8 (commit 2cbd4a6) on origin/mai… | 2026-10-27 |
 | [investigate-directions-token-kind](./investigate-directions-token-kind.md) | investigate-directions-token-kind | scripts/directions.mjs | COMPLETE | all 15 acceptance criteria ticked; origin/main f46a9d6 (fix 09cb623, review f8a… | 2026-11-03 |
 | [investigate-not-isolated-criti](./investigate-not-isolated-criti.md) | create-critic-prose | skills/create/SKILL.md + agents/design-critic.md + README.md (+ Loop pin) | PENDING | — | 2026-11-05 |
-| [investigate-not-isolated-criti](./investigate-not-isolated-criti.md) | critic-prep-script | scripts/critic-prep.mjs (rubric staging + dispatch preflight) | PENDING | — | 2026-11-05 |
+| [investigate-not-isolated-criti](./investigate-not-isolated-criti.md) | critic-prep-script | scripts/critic-prep.mjs (rubric staging + dispatch preflight) | IN_PROGRESS | unit-runner | 2026-11-05 |
 | [investigate-not-isolated-criti](./investigate-not-isolated-criti.md) | review-isolation-badge | scripts/review-html.mjs (rubric badge, round pass-through) | PENDING | — | 2026-11-05 |
 | [scrutinise-artist-ui-plugin](./scrutinise-artist-ui-plugin.md) | fix-reuse-check | scripts/reuse-check.mjs | COMPLETE | all 1 acceptance criteria ticked; merged 2954531 (commit 3ed41b8); red 9 pass/5… | 2026-10-25 |
 | [scrutinise-artist-ui-plugin](./scrutinise-artist-ui-plugin.md) | fix-review-html | scripts/review-html.mjs | COMPLETE | all 1 acceptance criteria ticked; merged 7bc6afc (commit 10569d2); root impleme… | 2026-10-25 |
