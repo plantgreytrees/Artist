@@ -3,7 +3,7 @@
 > and `/architect --update verify` should be run.
 
 # Verify architecture
-_Last verified: 2026-10-25 at `88d9255` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md)_
+_Last verified: 2026-11-05 at `4636d6f` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md)_
 
 ## In plain English
 `scripts/verify.mjs` is the one place artist's numbers come from. Given a local
@@ -42,7 +42,7 @@ flowchart LR
 | ARCH-VERIFY-06 | Output only under `.artist/runs/` | no stray files in source | write beside components |
 | ARCH-VERIFY-14 | 3 runs, median; unstable only when LCP spread is >20% AND >100 ms (supersedes 07, owner-approved 2026-10-25) | catches real jitter; a fast local page (28 ms LCP) showed 57% relative spread from millisecond noise, so pure-relative failed every fast page | pure 20% (07); 20% and >250 ms |
 | ARCH-VERIFY-08 | Exit 0/1/2; crash ≠ pass | fail closed | treat crash as skip |
-| ARCH-VERIFY-17/10 | Offline `review.html` with slider, scores, axe, CWV, token diff and reuse findings, written once by `create` at its Finish step via review-html.mjs (17 supersedes 13, which superseded 09) | owner wants to see every change visually | terminal only; published artifact |
+| ARCH-VERIFY-28/10 | Offline `review.html` with slider, scores, axe, CWV, token diff and reuse findings, written once by `create` at its Finish step via review-html.mjs; a scored round not marked `isolated: true` shows a NOT ISOLATED badge with its `isolationReason` (28 supersedes 17, which superseded 13 and 09) | owner wants to see every change visually | terminal only; published artifact |
 | ARCH-VERIFY-12 | Deterministic `reuse-check.mjs` → `reuse.json`; blocks on unjustified new components, layouts, raw colours or dependencies, and marks a new package that duplicates an installed one's capability | owner chose a script check over model judgement, and blocking over advisory | instructions + critic only; advisory |
 | ARCH-VERIFY-11 | Node ESM plus `node --test` | matches craftsman | another runtime |
 
