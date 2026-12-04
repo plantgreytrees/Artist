@@ -49,7 +49,9 @@ function slider(bp, before, after, i) {
 }
 
 function rubric(r, n) {
-  const badge = r.isolated === false ? ' <span class="badge">NOT ISOLATED</span>' : "";
+  // ARCH-VERIFY-28: every scored round not proven isolated is badged; a missing flag counts.
+  const why = typeof r.isolationReason === "string" && r.isolationReason ? `: ${esc(r.isolationReason)}` : "";
+  const badge = r.scores && r.isolated !== true ? ` <span class="badge">NOT ISOLATED${why}</span>` : "";
   let body;
   if (r.scores) {
     body = `<table><thead><tr><th>Dimension</th><th>Score (1-5)</th></tr></thead><tbody>${DIMENSIONS.map((d) => `<tr><td>${esc(d)}</td><td>${esc(r.scores[d] ?? "n/a")}</td></tr>`).join("")}</tbody></table>`;
@@ -167,7 +169,7 @@ function main(argv) {
     const list = Array.isArray(spec) ? spec : spec.rounds;
     const outDir = argv[oi + 1];
     const rounds = list.map((r) =>
-      loadRound(r.runDir, { scores: r.scores, critique: r.critique, isolated: r.isolated }),
+      loadRound(r.runDir, { scores: r.scores, critique: r.critique, isolated: r.isolated, isolationReason: r.isolationReason }),
     );
     writeFileSync(join(outDir, "review.html"), renderReview({ rounds, tokenDiff: spec.tokenDiff, outDir }));
   } else if (argv[0]) {
