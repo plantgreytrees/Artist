@@ -983,7 +983,7 @@ test("directions.md requires an evidenced concept, never a score, and never disp
     assert.match(l, /\b(not|never|Never)\b/, `dispatch line must be a prohibition: ${l}`);
 });
 
-test("create names --directions only in an optional step 0 linking directions.md; Loop and Stop condition unchanged", () => {
+test("create names --directions only in an optional step 0 linking directions.md; Loop and Stop condition match their pinned text (re-pin on a deliberate loop change)", () => {
   const doc = skillDoc("create", "SKILL.md");
   const lines = doc.split("\n").filter((l) => l.includes("--directions"));
   assert.equal(lines.length, 2);
@@ -992,7 +992,7 @@ test("create names --directions only in an optional step 0 linking directions.md
   const sha = (s) => createHash("sha256").update(s).digest("hex");
   assert.equal(
     sha(section(doc, "## Loop (max 3 rounds)")),
-    "0e0d3c2a685dc8346b76ddc0f785a69a353fd6bb36030e0ee0755b3216dc524d",
+    "7dc4dc4318cd78e39af84e305988ec5386bd7503b369e280ed61629773157eba",
   );
   assert.equal(
     sha(section(doc, "## Stop condition")),
