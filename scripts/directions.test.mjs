@@ -832,8 +832,10 @@ test("invalid input exits 2 and writes nothing", () => {
   }
   assert.equal(existsSync(join(proj, ".artist")), false);
   const d = valid();
-  d.directions[2].type["font.family.heading"] = { value: "Comic Sans, serif", proposed: true };
-  assert.equal(render(tmpJson(d), proj).status, 2);
+  d.directions[2].type["font.family.body"] = { value: "Comic Sans, serif", proposed: true };
+  const unknownFamily = render(tmpJson(d), proj);
+  assert.equal(unknownFamily.status, 2);
+  assert.match(unknownFamily.stderr.toString(), /font family not in the manifest/);
   const noMd = mkdtempSync(join(tmpdir(), "dirn-"));
   assert.equal(render(DJ, noMd).status, 2);
   assert.equal(spawnSync(process.execPath, [join(here, "directions.mjs"), "--directions", DJ]).status, 2);

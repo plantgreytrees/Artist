@@ -24,6 +24,19 @@ const withEntry = (axis, name, value) => {
 const line = (axes) =>
   `artist-pick v1 ${["base", "palette", "type", "shape", "motion"].map((a) => `${a}=${axes[a] ?? "current"}`).join(" ")}`;
 
+// currentFrom over the fixture DESIGN.md with extra rows inserted after the last row of a named table.
+const LAST_ROW = {
+  spacing: "| radius.md | 8px |",
+  type: "| heading | 1.5rem | 1.25 | headings |",
+  motion: "| ease.out | cubic-bezier(0.2, 0, 0, 1) |",
+};
+const curWith = (table, ...rows) => {
+  const md = readFileSync(join(fx, "DESIGN.md"), "utf8");
+  assert.ok(md.includes(LAST_ROW[table]), `the fixture's ${table} table ends with ${LAST_ROW[table]}`);
+  return currentFrom(md.replace(LAST_ROW[table], [LAST_ROW[table], ...rows].join("\n")));
+};
+const proposed = (value) => ({ value, proposed: true });
+
 // ---- a value keeps the kind of the token it replaces (R1) ----
 
 test("a value of another kind than the DESIGN.md token it replaces exits 2 token-kind-mismatch", () => {
@@ -101,6 +114,48 @@ test("a border token validates on shape, and a colour off palette keeps reason c
   );
 });
 
+// ---- the DESIGN.md table decides the axis before the name does (ARCH-DIRECTIONS-05) ----
+
+test("a known token goes on the axis its DESIGN.md table names, whatever it is called", () => {
+  const spacing = curWith("spacing", "| border.width | 1px |");
+  assert.doesNotThrow(() => validateDirections(withEntry("shape", "border.width", "2px"), spacing), "shape");
+  assert.doesNotThrow(() => validateDirections(withEntry("base", "border.width", "2px"), spacing), "base");
+  const gap = curWith("type", "| paragraph.gap | 1rem | 1.5 | paragraph spacing |");
+  assert.doesNotThrow(() => validateDirections(withEntry("type", "paragraph.gap", "1.25rem"), gap), "paragraph.gap");
+  const release = curWith("type", "| text.release | 0.875rem | 1.4 | release notes |");
+  assert.doesNotThrow(() => validateDirections(withEntry("type", "text.release", "1rem"), release), "text.release");
+});
+
+test("a proposed token goes by its name: a whole motion word, a component variable, any axis for --*", () => {
+  for (const [axis, name, value] of [
+    ["type", "text.release", proposed("1rem")],
+    ["type", "--btn-radius", proposed("4px")],
+    ["motion", "motion.duration.slow", proposed("400ms")],
+    ["motion", "easing.in-out", proposed("ease-in-out")],
+    ["shape", "border.width", proposed("3px")],
+  ])
+    assert.doesNotThrow(() => validateDirections(withEntry(axis, name, value), cur), `${axis}.${name}`);
+});
+
+test("a border token is a shape token, and a --* colour still belongs on palette", () => {
+  throwsNamed(() => validateDirections(withEntry("type", "border.width", proposed("3px")), cur), "axis-kind-mismatch");
+  throwsNamed(
+    () => validateDirections(withEntry("type", "--btn-bg", { light: "#eeeeee", dark: "#111111", proposed: true }), cur),
+    "colour-off-palette",
+  );
+});
+
+// ---- a Motion zero may take a duration (ARCH-DIRECTIONS-05) ----
+
+test("a Motion row holding 0 takes a duration; a bare 0 is not a CSS time", () => {
+  const instant = curWith("motion", "| dur.instant | 0 |");
+  assert.doesNotThrow(() => validateDirections(withEntry("motion", "dur.instant", "100ms"), instant), "0 -> 100ms");
+  assert.doesNotThrow(() => validateDirections(withEntry("motion", "dur.fast", "0ms"), instant), "150ms -> 0ms");
+  throwsNamed(() => validateDirections(withEntry("motion", "dur.fast", "0"), instant), "token-kind-mismatch");
+  const zero = curWith("spacing", "| space.0 | 0 |");
+  throwsNamed(() => validateDirections(withEntry("base", "space.0", "150ms"), zero), "token-kind-mismatch");
+});
+
 // ---- fonts travel as font.family tokens (C2) ----
 
 test("a type pick carries the school's default fonts the page previews", () => {
@@ -112,9 +167,32 @@ test("a type pick carries the school's default fonts the page previews", () => {
   const p = resolvePick({ line: line({ type: "bold-block" }), directions: dirs, current: cur, inventory });
   const added = Object.fromEntries(p.tokenDiff.added.map((x) => [x.name, x.value]));
   const [body, heading] = fontsOf("brutalist");
-  assert.ok(added["font.family.body"]?.startsWith(`${body}, `), JSON.stringify(added));
-  assert.ok(added["font.family.heading"]?.startsWith(`${heading}, `), JSON.stringify(added));
+  assert.equal(added["font.family.body"], `${body}, sans-serif`, JSON.stringify(added));
+  assert.equal(added["font.family.heading"], `${heading}, monospace`, JSON.stringify(added));
   assert.ok(p.impact.items.some((i) => i.token === "font.family.body" && i.axis === "type"));
+});
+
+// ---- an explicit font.family token beats the school's pair (ARCH-DIRECTIONS-12) ----
+
+test("an explicit font.family.body is copied and labelled; without one the school's default is", () => {
+  const specimenOf = (html, id) =>
+    new RegExp(`<article class="spec scope" data-v="${id}">[\\s\\S]*?</article>`).exec(html)?.[0] ?? "";
+  const before = renderDirections({ directions: validateDirections(valid(), cur), current: cur });
+  assert.ok(!before.copies.some((c) => c.rel.startsWith("fonts/orbitron/")), "no fixture direction is retro-futurist");
+  assert.ok(
+    specimenOf(before.html, "bold-block").includes("<small>font.family.body: space-grotesk, sans-serif</small>"),
+    "bold-block shows its school's default",
+  );
+  const d = valid();
+  const swiss = d.directions.find((x) => x.id === "swiss-grid");
+  assert.equal(swiss.school, "swiss");
+  swiss.type["font.family.body"] = proposed("orbitron, sans-serif");
+  const after = renderDirections({ directions: validateDirections(d, cur), current: cur });
+  assert.ok(after.copies.some((c) => c.rel.startsWith("fonts/orbitron/")), "the explicit family is copied");
+  assert.ok(
+    specimenOf(after.html, "swiss-grid").includes("<small>font.family.body: orbitron, sans-serif</small>"),
+    "the swiss-grid cell is labelled",
+  );
 });
 
 test("type=current adds no font tokens", () => {
