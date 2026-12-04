@@ -1,123 +1,96 @@
 ---
 slug: scrutinise-investigate-directions-token-kind
-goal: a direction's token is placed on an axis by its DESIGN.md table before its name, a Motion row holding 0 can take a real duration, and the font and kind tests pin exactly what the fix promised
+goal: a direction's token is held to its own axis by a name check that reads whole words in any spelling, a Motion row holding 0 takes only a zero or a duration, a proposed gap token has a valid axis, and the specimen grouping and rule sentences are pinned by tests
 level: feature
 parent: docs/plans/investigate-directions-token-kind.md
 children: []
 priority: P1
-classification: in-scope (fixes to merged investigate-directions-token-kind code, range 4dec829..f46a9d6; ARCH-DIRECTIONS-05/12/13/15 decided, docs/architecture/directions.rules.md:15,22,23,25; no decided rule is broken: base keeps spacing/component only, the CSS grammar is unchanged)
-tracker_rows: [scrutinise-investigate-directions-token-kind#scrutinise-directions-token-kind]
+classification: in-scope (fixes to merged investigate-directions-token-kind code, rounds 1-2, range 4dec829..5f311c7; ARCH-DIRECTIONS-05/13/15 decided, docs/architecture/directions.rules.md; no decided rule is broken: base keeps spacing/component only, the CSS grammar is unchanged)
+tracker_rows: [scrutinise-investigate-directions-token-kind#scrutinise-directions-grouping] (round 1 row scrutinise-directions-token-kind COMPLETE, merged 5f311c7)
 guards:
   blast_radius: done
   completeness_sweep: done
   blind_rederivation: Explore (raw request only; diff recorded in Verification background)
 coverage:
-  contract:      1.2, 1.4 (directions.json acceptance: known Type/Motion rows bind by table, border/stroke/outline names bind to shape, proposed `--*` names bind to no axis, a Motion row's bare 0 may become a duration; exit reasons unchanged)
+  contract:      2.2, 2.3, 2.4 (directions.json acceptance tightens: names in `_`/camelCase read as motion words, a Motion 0 row takes only a zero or a duration; and loosens one case: a proposed gap token validates on base; exit reasons unchanged)
   data:          N/A(no database; directions.mjs reads DESIGN.md and never writes it)
   config:        N/A(no flags)
-  security:      1.2, 1.4 (validation of untrusted directions.json stays strict: every value still passes checkCssValue, ARCH-DIRECTIONS-15; colours stay palette-only; no new value is admitted that is not valid CSS)
-  tests:         1.1, 1.3, 1.5, 1.6, 1.7, 1.9 (failing-first tests in scripts/directions-kind.test.mjs; directions.test.mjs:835 retargeted)
+  security:      2.2, 2.3 (stricter validation of untrusted directions.json; every value still passes checkCssValue, ARCH-DIRECTIONS-15; colours stay palette-only; nothing reaches HTML or CSS unescaped, the scrutineer's probes)
+  tests:         2.1, 2.2, 2.3, 2.4, 2.5 (failing-first tests in scripts/directions-kind.test.mjs)
   observability: N/A(offline CLI; exit codes 0/2 with named reasons)
-  interface:     1.2 (specimen: a known Type row such as paragraph.gap moves from Spacing to Type ramp; border/stroke/outline tokens and `--*` variables show under Other)
-  docs:          1.8 (skills/create/references/directions.md); CHANGELOG N/A(the Unreleased Design directions bullet, CHANGELOG.md:7, already says a value must match its token's kind and axis); rules via /sync-docs --all → /architect --update (1.10)
-  rollback:      revert the merge; known border/paragraph-gap rows and Motion rows holding 0 start exiting 2 again
+  interface:     2.1 (the specimen's per-group token lists are pinned), 2.4 (a proposed gap token shows under Spacing)
+  docs:          2.5 (skills/create/references/directions.md, pinned by tests); CHANGELOG N/A(the Unreleased Design directions bullet, CHANGELOG.md:7, already says a value must match its token's kind and axis); rules via /sync-docs --all → /architect --update (2.7)
+  rollback:      revert the merge; names in `_`/camelCase and Motion 0 rows holding a length go back to validating, and a proposed gap token goes back to base-not-token
 units:
-  - id: 1
-    scope_id: scrutinise-directions-token-kind
+  - id: 2
+    scope_id: scrutinise-directions-grouping
     project: "."
     depends_on: []
-    module: scripts/directions.mjs (groupOf, checkKind)
+    module: scripts/directions.mjs (groupOf, checkKind, proposed-base rule)
     language: javascript (node ESM)
     security: high
     scope:
       read: [scripts/directions.mjs]
       docs: [docs/architecture/directions.rules.md, docs/architecture/verify.rules.md, docs/architecture/plugin.rules.md]
       write: [scripts/directions.mjs, scripts/directions-kind.test.mjs, scripts/directions.test.mjs, skills/create/references/directions.md]
-    arch: [ARCH-DIRECTIONS-05, ARCH-DIRECTIONS-12, ARCH-DIRECTIONS-13, ARCH-DIRECTIONS-15, ARCH-PLUGIN-35, ARCH-VERIFY-11]
+    arch: [ARCH-DIRECTIONS-05, ARCH-DIRECTIONS-13, ARCH-DIRECTIONS-15, ARCH-PLUGIN-35, ARCH-VERIFY-11]
     tooling: { implementer: implementer, gates: [security-auditor], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
 ---
 
-# Plan: scrutinise investigate-directions-token-kind — round 1 fixes
+# Plan: scrutinise investigate-directions-token-kind — round 2 fixes
 
 ## Rolling summary
-- Round 1 (4dec829..f46a9d6, isolated scrutineer): 0 Critical, 2 Warning (Correctness), 9 Suggestion, 1 UNMET (parent criterion 15). Both Warnings and the UNMET reproduced by root on main f46a9d6. Disputed: none. The fix for Warning 2 is narrowed in planning: a bare `0` is not a valid CSS time, so only a Motion row that already holds `0` may take a duration (Verification background). No ARCH rule broken; security clear; byte-identical output unchanged. → unit scrutinise-directions-token-kind (this plan).
+- Round 1 (4dec829..f46a9d6, isolated scrutineer): 0 Critical, 2 Warning, 9 Suggestion, 1 UNMET → unit scrutinise-directions-token-kind (MERGED 5f311c7, 10 criteria ticked, the unknown-family test of the parent delivered in f8b09dc).
+- Round 2 (f46a9d6..5f311c7, isolated scrutineer, lenses code-reviewer + security-auditor): 0 Critical, 1 Warning (Test-coverage), 5 Suggestion, 0 UNMET; all 10 unit criteria MET; no ARCH rule broken; security clear. Disputed: none. The Warning's premise (no test mentions `<h5>` or "Type ramp") and four correctness probes reproduced by root on main 5f311c7. → unit scrutinise-directions-grouping (this plan).
 
 ## Scope Steps (executable core)
 
-### Step 1 — scrutinise-directions-token-kind (., javascript, high)
+### Step 2 — scrutinise-directions-grouping (., javascript, high)
 Tooling: implementer · gates security-auditor · skills test-driven-development · guards secrets-scan
 Depends on: none
-Setup: the unit worktree needs `scripts/node_modules` copied from the main checkout before tests run.
-- [ ] 1.1 [Warning 1 + Suggestion · regression test first] In `scripts/directions-kind.test.mjs` add a helper that builds `currentFrom` over the fixture DESIGN.md with extra rows inserted into a named table (a string edit of `fixtures/directions/DESIGN.md`; no new fixture file). Assert these validate: a known Spacing row `border.width | 1px` set on `shape` to `"2px"`, and the same row on `base`; a known Type scale row `paragraph.gap | 1rem | 1.5 | paragraph spacing` set on `type` to `"1.25rem"`; a known Type scale row `text.release | 0.875rem | 1.4 | release notes` set on `type` to `"1rem"`; a proposed `type."text.release": {value:"1rem", proposed:true}` on the plain fixture; a proposed `type."--btn-radius": {value:"4px", proposed:true}`; proposed `motion."motion.duration.slow": {value:"400ms", proposed:true}` and `motion."easing.in-out": {value:"ease-in-out", proposed:true}`. Assert these still exit 2: a proposed `type."border.width": {value:"3px", proposed:true}` → `axis-kind-mismatch`; a proposed `type."--btn-bg"` with `light`/`dark` colours → `colour-off-palette` → accept: the known `border.width` on shape, `paragraph.gap`, `text.release` (known and proposed) and `--btn-radius` cases fail on f46a9d6 (`axis-kind-mismatch`), and every case passes after 1.2
-- [ ] 1.2 [Warning 1 · ROOT CAUSE · ARCH-DIRECTIONS-05] `groupOf` (`scripts/directions.mjs:890-900`) tests name patterns before the DESIGN.md table kind, and `checkEntry`'s axis check (`:286-288`) uses it. Reorder `groupOf`: colour (modal entry or colour token); `other` for a component token or any `--*` name; a known Motion row → `motion`; a known Type scale row → `type`; then name patterns, with the motion words (`dur`, `duration`, `delay`, `ease`, `easing`, `motion`) matched only as a whole dot/dash segment; `radius|round` → `radius` (unanchored, so `rounded.lg` keeps working); `shadow|elev` → `elevation`; `border|stroke|outline` → new group `border`; a known Spacing row, or `^space`/`^spacing`, or `gap` as a whole segment → `spacing`; the type name words → `type`; else `other`. A Spacing row still runs the radius/elevation/border name rules first, because Spacing holds radius rows (fixture `radius.md`, DESIGN.md:51). Add `border: "shape"` to `AXIS_OF` (`:270`) and update its comment. `specimen` (`:917-946`) needs no new branch: an unknown group already lands under Other (`:945`) → accept: 1.1 green; the axis-kind-mismatch table (`directions-kind.test.mjs:83-92`: `motion.heading`, `shape.dur.fast`, `palette.space.4`, `type.radius.md`, proposed `motion."font.family.heading"`) still exits 2; a proposed `shape."border.width"` still validates (`:94-97`); the renamed-token test (`directions.test.mjs:641-666`: `rounded.lg`, `duration.quick`, `easing.standard`) stays green; `invalid/base-non-token.json` still exits `base-not-token`; the fixture specimen still groups `body`/`heading`/`font.family.*` under Type ramp, `space.*` under Spacing, `radius.md` under Radius and `dur.fast`/`ease.out` under Motion
-- [ ] 1.3 [Warning 2 · regression test first] In `scripts/directions-kind.test.mjs`, with a known Motion row `dur.instant | 0` (helper from 1.1), assert `motion."dur.instant": "100ms"` validates; assert `motion."dur.fast": "0ms"` validates and `motion."dur.fast": "0"` still exits `token-kind-mismatch` (a bare 0 is not a CSS time); with a known Spacing row `space.0 | 0`, assert `base."space.0": "150ms"` still exits `token-kind-mismatch` → accept: the `dur.instant` case fails on f46a9d6 with `token-kind-mismatch` and passes after 1.4; the other three hold before and after
-- [ ] 1.4 [Warning 2 · ROOT CAUSE · ARCH-DIRECTIONS-05] `checkKind` (`scripts/directions.mjs:251-264`) refuses `zero → duration` because `sameShape` (`:246-249`) pairs `zero` with `length` and `number` only. Accept a `duration` value when the known token is a Motion row (`known.kind === "motion"`) whose current value is `zero`; keep `sameShape` symmetric for length/number, and keep refusing a bare `0` that replaces a duration → accept: 1.3 green; the R1 rejections in the first test of `directions-kind.test.mjs` still exit `token-kind-mismatch`; `shape."radius.md": "0"` still validates (`directions-kind.test.mjs:46`)
-- [x] 1.5 [DELIVERED ahead of the unit on branch `worktree-plan-scrutinise-directions-token-kind`; the unit skips it, and the identical edit merges cleanly if it is redone; mutation-checked: a known family makes it fail] [UNMET → Warning (parent criterion 15)] `scripts/directions.test.mjs:835` sets `font.family.heading` (which paper already has). Set `d.directions[2].type["font.family.body"] = { value: "Comic Sans, serif", proposed: true }` instead, and assert both status 2 and that the run's stderr contains `font family not in the manifest`. That is the `css-value` detail from `checkCssValue` (`scripts/directions.mjs:158`), raised only when `fonts` is passed, as the CLI does (`:1391`). Then tick the parent line `[unit:investigate-directions-token-kind] the unknown-family test …` in `.craftsman/acceptance.md` → accept: test green and asserts the reason; that parent line ticked
-- [ ] 1.6 [Suggestion · test coverage] `scripts/directions-kind.test.mjs:115-116` checks only a prefix. Assert exact equality: `added["font.family.body"]` equals `"space-grotesk, sans-serif"` and `added["font.family.heading"]` equals `"space-mono, monospace"`. Read each family name from `SCHOOLS` (brutalist `fonts[0]`, `fonts[1]`) and write only the generic out; `GENERIC_FOR` is not exported, so don't export it → accept: the test uses `assert.equal` on the full stack
-- [ ] 1.7 [Suggestion · test coverage · ARCH-DIRECTIONS-12] In `scripts/directions-kind.test.mjs`, on an in-memory copy of the fixture (never edit `fixtures/directions/directions.json`, whose font listing `directions.test.mjs:755-766` pins), give `swiss-grid` (school swiss, `inter-tight`) a proposed `type."font.family.body": {value:"orbitron, sans-serif", proposed:true}`. Then `renderDirections` `copies` include `fonts/orbitron` files, which they lack without the entry (no fixture direction is retro-futurist), and the swiss-grid specimen shows a cell labelled `font.family.body: orbitron, sans-serif`. Also, on the unmodified fixture, the bold-block specimen shows `font.family.body: space-grotesk, sans-serif` (the school default label) → accept: tests green
-- [ ] 1.8 [Suggestion · docs · ARCH-DIRECTIONS-05] `skills/create/references/directions.md:39-41`:
-  - (a) A token's DESIGN.md table decides its axis before its name: a Type scale row goes on `type` and a Motion row on `motion`, whatever it is called. Border, stroke and outline tokens go on `shape` beside radius and shadow. Component tokens and proposed `--*` variables may sit on any axis.
-  - (b) `base` may hold any Spacing row, a Spacing `radius.md` included. When `base` and `shape` both set a token, the pick takes `shape`'s value (`resolvePick` merges base first, `scripts/directions.mjs:654`).
-  - (c) A bare `0` matches a length or a number. A Motion row holding `0` may take a duration. A zero duration is written `0ms`, because a bare `0` is not a CSS time. A unitless number is not a length or a percentage, so a Type `leading` of `1.5` cannot become `150%`.
-  - Keep the schools table and Procedure wording the doc-pinning tests read (`scripts/directions.test.mjs:68`, `:968`, `:984`, `:1003`).
-  → accept: all three statements present; doc-pinning tests green
-- [ ] 1.9 Run `node --test scripts/*.test.mjs` → accept: exit 0
+Setup: the unit worktree needs `scripts/node_modules` copied from the main checkout before tests run. New tests reuse the helpers at the top of `scripts/directions-kind.test.mjs`: `withEntry`, `curWith(table, ...rows)` (rows go after the table's last row; tables `spacing`, `type`, `motion`), `proposed(value)`, `throwsNamed`.
+- [ ] 2.1 [Warning · Test-coverage] `groupOf` (`scripts/directions.mjs:894-912`) drives both the axis check (`:288`) and the specimen grouping (`:934`), but no test names a specimen group: `grep -n '<h5>\|Type ramp' scripts/*.test.mjs` finds nothing, and `directions-kind.test.mjs:177-196` only checks a `<small>` label sits somewhere in the article. Add a test that calls `renderDirections` and, for each `<article class="spec scope" data-v="<id>">`, splits the article on `<h5>` and reads each `<small>name: value</small>` under its heading, then asserts the token names per group on the plain fixture: Type ramp = `body`, `heading`, `font.family.body`, `font.family.heading`; Spacing = `space.2`, `space.4`; Radius = `radius.md`; Motion = `dur.fast`, `ease.out`. With extra rows (a `curWith("type", "| paragraph.gap | 1rem | 1.5 | paragraph spacing |")` Current, and a direction carrying a proposed shape `border.width` and a proposed type `--btn-radius`), assert `paragraph.gap` under Type ramp and `border.width` and `--btn-radius` under Other (the `Other` heading). Traps: `specimen` has no Border group (`border` falls to the final `else`, `:945`), so never assert a "Border" heading; a name whose `cssVar` is null (over 60 characters or outside `[A-Za-z0-9_-]`, `:726-730`) lands under Other without `groupOf` (`:936`), so use short plain names; build the Current and the direction in memory (`curWith`, a copy of the fixture directions), never add rows to the shared fixture, which every render test reads; reuse the `specimenOf` helper at `directions-kind.test.mjs:178`; the Current article is also an `<article class="spec scope">` → accept: test green; mutation: move the `kind === "motion"`/`kind === "type"` lines in `groupOf` below the name rules, the test fails, then restore and it passes (the implementer records both runs)
+- [ ] 2.2 [Suggestion · Correctness] `groupOf` splits words with `name.toLowerCase().split(/[.-]/)` (`:903`), so `dur_slow`, `motion_slow` and `durSlow` are never read as motion words: a proposed `shape."dur_slow"` validates on main 5f311c7, and exits `axis-kind-mismatch` on f46a9d6. Add one word splitter, `wordsOf(name)`, that splits on `/[._-]|(?<=[a-z])(?=[A-Z])/` before lowercasing, and use it for the motion words and for `gap` in `groupOf` (and for 2.4) → accept: proposed `shape."dur_slow"`, `shape."motion_slow"` and `shape."durSlow"` (value `400ms`) each exit 2 `axis-kind-mismatch`; proposed `motion."motion.duration.slow"` and `motion."easing.in-out"` still validate; `rounded.lg` (renamed-token test, `directions.test.mjs:638-671`) still groups as radius
+- [ ] 2.3 [Suggestion · Correctness] `checkKind` (`scripts/directions.mjs:251-264`): `sameShape` (`:245-249`) pairs `zero` with `length` and `number` for every table, so a known Motion row `dur.instant | 0` accepts `8px` and `1.5`, neither a CSS time (reproduced). When `known.kind === "motion"` and the row's current shape is `zero`, accept only shape `zero` or `duration` (replacing the additive `zeroTime` test) → accept: with `curWith("motion", "| dur.instant | 0 |")`, `motion."dur.instant"` `8px` and `1.5` each exit 2 `token-kind-mismatch`, while `100ms`, `0ms` and `0` validate; with `curWith("spacing", "| space.0 | 0 |")`, `base."space.0"` still takes `8px` and `0`, and still refuses `150ms`; the round-1 cases (`dur.fast` → `0` refused, `radius.md` → `0` accepted) hold
+- [ ] 2.4 [Suggestion · Correctness] a proposed `paragraph.gap` (or `row-gap`) fits no axis: `groupOf` (`:909`) files a `gap` word under spacing, so every axis but base answers `axis-kind-mismatch`, while the proposed-base rule `PROPOSED_BASE` (`:227`, `/^(?:space|spacing)[.-]|^--/`, read at `:277` and `:283`) refuses it on base with `base-not-token` (reproduced). Decision, recommended: a spacing-kind name belongs on base (ARCH-DIRECTIONS-05), so the proposed-base rule also accepts a name whose `wordsOf` (2.2) include `gap`; the two checks then share one word splitter → accept: proposed `base."paragraph.gap"` (`1rem`) and `base."row-gap"` validate; the same entries on `type`, `shape`, `motion` and `palette` exit 2 `axis-kind-mismatch`; `invalid/base-non-token.json` (`base.layout`) still exits `base-not-token`; a proposed `base."--btn-gap"` still validates
+- [ ] 2.5 [Suggestion · Test-coverage + docs] `skills/create/references/directions.md:40-41` carries the rule sentences, and no test pins them. Add the facts 2.3 and 2.4 change and one that was only implicit: a Motion row holding `0` takes only a `0` or a duration; a proposed token whose name has a `gap` word goes on `base`; a Spacing row whose name holds a motion word (a known `motion.offset`, say) goes by its name, not its table, because only Type and Motion rows bind by table. Reword two sentences that now contradict the code: line 40's "A token's DESIGN.md table decides its axis before its name does" becomes "a Type scale row goes on `type` and a Motion row on `motion`, whatever it is called; a Spacing row still goes through the name rules first, because that table also holds the radius rows", and line 41's "a Motion row holding `0` may take a duration" becomes "a Motion row holding `0` takes only a `0` or a duration". Update the `AXIS_OF` comment (`scripts/directions.mjs:267-269`) if the group list changes. Then add one doc test in `scripts/directions-kind.test.mjs` that reads the doc and asserts each key phrase: the table decides the axis before the name; border, stroke and outline on `shape`; component tokens and `--*` on any axis; `base` may hold any Spacing row and `shape` wins on a pick; the `0` / `0ms` rule; a number is not a length or a percentage; the three new facts → accept: test green; the existing doc-pinning tests (`directions.test.mjs:68`, `:970`, `:986`, `:1006`) stay green; changing a pinned phrase fails the new test
+- [ ] 2.6 Run `node --test scripts/*.test.mjs` → accept: exit 0 (300 tests at 5f311c7, more after 2.1-2.5)
 
 ### Not a unit — routed to /sync-docs --all investigate-directions-token-kind (via /architect --update)
-- [ ] 1.10 When the parent's 1.12 records D2 (the axis → kind binding) as a decided rule, word it as shipped after this unit:
-  - the DESIGN.md table decides before the name;
-  - border, stroke and outline bind to shape;
-  - component tokens and `--*` names bind to no axis;
-  - a Motion row's bare 0 may take a duration;
-  - a bare 0 never replaces a duration.
-  → accept: `arch-check lint` PASS
+- [ ] 2.7 When the parent's 1.12 records D2 (the axis → kind binding) as a decided rule, word it as shipped after both rounds: the DESIGN.md table decides before the name (Type and Motion rows; a Spacing row still goes by its name first); border, stroke and outline bind to shape; component tokens and `--*` names bind to no axis; a gap-named proposed token binds to base; a Motion row's `0` may take a duration (or `0`) and nothing else; a bare `0` never replaces a duration → accept: `arch-check lint` PASS
 
 ## Sequencing
-Tests come first for each fix (1.1 → 1.2, 1.3 → 1.4). After those, the parent's open criterion (1.5) and the test-only tasks (1.6, 1.7) can run in any order. The docs (1.8) wait until 1.2 and 1.4 settle the behaviour they describe. The suite runs last (1.9), and the rule wording (1.10) comes after merge.
+Tests first for each fix (2.2 → 2.4 share `wordsOf`, so 2.2 lands before 2.4; 2.3 is independent). 2.1 comes first of all: it pins today's grouping before 2.2 changes `groupOf`, so a regression shows. 2.5 (doc and doc tests) waits until 2.3 and 2.4 settle what it states; the suite runs last (2.6); the rule wording (2.7) comes after merge.
 
 ## Follow-ups (PENDING, not driven; extend the parent plan's list)
-- Current's own `font.family.*` DESIGN.md rows are ignored by the Current preview:
-  - `currentDecls` (`scripts/directions.mjs:770`) drops families;
-  - the Current scope sets only `--ff-body`, from the project font file (`:1215`);
-  - Current's families never join `used` (`:1191`).
-
-  So Current's specimen labels name the DESIGN.md font while the cards render system-ui.
-- When DESIGN.md names its fonts otherwise (`font.sans`), a type pick adds `font.family.body`/`font.family.heading` as new rows beside them, and design-system init step 8 (`skills/design-system/SKILL.md:35`) can duplicate font tokens.
-- A percentage counts as a length (`LEN`, `scripts/directions.mjs:81`), so `space.4` `16px → 80%` validates. A unitless number and a percentage stay different kinds (line-height `1.5` vs `150%`). Separate or pair them only if a real project needs it.
-- `groupOf`'s other name words still match inside words: `round` in `background`, `text` in `context`. The sample-screen classifier `NOT_SPACE`/`SLOTS` (`:832-847`) uses the same unanchored patterns.
+- A proposed `--s-*` or `--ff-*` name (the renderer's own sample-screen and font variables, `directions.mjs:812-828` and `axisDecls`) is now group `other` and validates on any axis: a proposed `palette."--s-radius"` `0px` validates (reproduced; it exited `axis-kind-mismatch` on f46a9d6). Reserve those prefixes (reject in `checkEntry` with a named reason, doc and test) after a browser check of whether the `[data-v="mix"][data-palette=…]` scope overrides the `.screen` slots. Suggestion, an unlikely name (ARCH-SAFETY-17), unproven in a browser.
+- `groupOf`'s other name words still match as substrings (`round` in `background`, `text` in `context`, `border` in `borderless`); `NOT_SPACE`/`SLOTS` (`:832-847`) share the pattern.
+- `1s` is rejected by `checkCssValue` although `shapeOf` recognises `s` (before this work; out of this range).
+- Round 1 follow-ups stay: Current's own `font.family.*` DESIGN.md rows are ignored by the Current preview (`currentDecls`, `:770`; Current scope sets only `--ff-body`, `:1215`; Current's families never join `used`, `:1191`); a type pick adds `font.family.body`/`font.heading` rows beside DESIGN.md fonts named otherwise (`font.sans`), which design-system init step 8 (`skills/design-system/SKILL.md:35`) can duplicate; a percentage counts as a length (`LEN`, `:81`), so `space.4` `16px → 80%` validates.
 
 ## Verification background
-- Reproduced by root on main f46a9d6, running `validateDirections` over the fixture DESIGN.md with rows added:
-  - a known Spacing `border.width` on `shape` exits `axis-kind-mismatch` ("a spacing token belongs on base");
-  - a known Type `paragraph.gap` exits `axis-kind-mismatch` on `type` and `base-not-token` on `base`;
-  - a known Motion `dur.instant | 0` → `100ms` exits `token-kind-mismatch`;
-  - `directions.test.mjs:835` sets `font.family.heading` and asserts only status 2.
-- Cause, Warning 1: `groupOf` (`scripts/directions.mjs:894`) matches `/dur|delay|ease|motion/i` anywhere in the name, before the table kind. Line `:897` matches `gap` anywhere, and the `kind === "spacing"` test there runs before any border rule. `AXIS_OF` (`:270`) has no border entry, so a known Spacing border row binds to `base`.
-- Cause, Warning 2: `sameShape` (`:246-249`) omits `zero ↔ duration`.
-- Warning 2 fix narrowed from the scrutineer's "zero also matches duration": MDN `<time>` says "the unit may not be omitted … 0 is invalid and does not represent 0s, 0ms" (https://developer.mozilla.org/en-US/docs/Web/CSS/time). Accepting `150ms → 0` would put an invalid time into `--dur-*` (`axisDecls`, `:765`) and into `pick.json`. A Motion row that already holds `0` replaced by a real duration is safe. `0ms` is already a valid duration (`shapeOf`, `:238`).
-- `bindTokens` kinds (`scripts/design-md.mjs:155-172`) are `semantic`, `type` (Type scale), `spacing` (Spacing, which also holds radius rows) and `motion`. So a Type or Motion row binds by table, while a Spacing row still goes through the radius/elevation/border name rules. Making Spacing kind decide would fail every fixture direction, which puts `radius.md` on `shape`.
-- No fixture or eval uses a border/stroke/outline, gap or `--*` token name (grep over `scripts/fixtures/directions` and `evals`), so binding border names to `shape` breaks no existing input.
-- Strategist skipped: the decomposition comes from the in-conversation /scrutinise hand-off (one unit, cited lines).
-- Plan review (root-only mode, using the plan-reviewer brief) gave VERDICT revise. Applied:
-  1. the specimen grouping change is stated and pinned (1.2 accept);
-  2. a proposed `--*` colour still exits `colour-off-palette` (1.1);
-  3. the orbitron test shows the font is copied only because of the explicit entry (1.7).
-- Blind re-derivation (Explore, raw request only) added to the plan:
-  - `duration`/`easing`/`ease-in-out` must survive the segment anchoring (1.1, 1.2);
-  - `round` stays unanchored for `rounded.lg`, and `directions.test.mjs:641-666` is pinned (1.2);
-  - `invalid/base-non-token.json` is pinned (1.2);
-  - a bare `0` time is invalid CSS (1.3, 1.4);
-  - the font check fires only with `fonts`, i.e. the CLI (1.5);
-  - `GENERIC_FOR` is not exported (1.6);
-  - the fonts listing pinned at `directions.test.mjs:755-766` means 1.7 uses an in-memory copy;
-  - a percentage counts as a length, so the doc wording is fixed (1.8);
-  - the unanchored `round`/`text` and `SLOTS` patterns are recorded as follow-ups.
-
-  Recorded as no change needed: `docs/architecture/directions.md` (owned by /architect, via 1.10), `README.md:17` and `evals/create/directions/**` (they do not state these rules), and CHANGELOG (the wording still holds).
+- Reproduced by root on main 5f311c7, running `validateDirections` over the fixture with DESIGN.md rows added:
+  - proposed `shape."dur_slow"`, `shape."motion_slow"` and `shape."durSlow"` (`400ms`) validate;
+  - a known Motion row `dur.instant | 0` accepts `8px` and `1.5`;
+  - a proposed `paragraph.gap` gives `base-not-token` on base and `axis-kind-mismatch` on type (and on shape, motion, palette);
+  - a proposed `palette."--s-radius"` `0px` validates;
+  - `grep -n '<h5>\|Type ramp' scripts/*.test.mjs` is empty.
+- Cause 2.2: `groupOf` `:903` splits on `.` and `-` only. Cause 2.3: `sameShape` `:245-249` is table-blind, and the round-1 `zeroTime` test (`:254`) only adds the duration case. Cause 2.4: `groupOf` `:909` and `PROPOSED_BASE` `:227` disagree about a gap name.
+- The specimen group heading is rendered by `specimen` (`scripts/directions.mjs:917-946`): `<h5>Type ramp</h5>`, `Spacing`, `Radius`, `Elevation`, `Motion`, `Other`, each followed by `<div class="cells">` of `<small>name: value</small>`; a group with no cells prints no heading (`group()`, `:944`).
+- No fixture, eval or existing test uses a `_` or camelCase motion word or a gap name (`grep -n 'gap\|dur_\|durSlow\|motion_' scripts/directions*.test.mjs scripts/fixtures/directions`: only the round-1 `paragraph.gap` known-row test, `directions-kind.test.mjs:123-124`), so tightening and the base rule break no existing input.
+- Strategist skipped: the decomposition comes from the in-conversation /scrutinise hand-off (one unit, cited lines, all findings in one module).
+- Plan review (root-only mode, using the plan-reviewer brief) gave VERDICT revise. Applied: (1) one `wordsOf` splitter serves `groupOf` and the proposed-base rule, so the two checks cannot disagree again (2.2, 2.4); (2) 2.1 runs first and carries a mutation check, so a test that cannot fail is caught; (3) 2.3 states the Spacing `space.0 | 0` case so the table-blind pairing stays for non-motion rows.
+- Blind re-derivation (Explore, raw request only) found nothing the plan lacked in scope; it added the following, all folded in:
+  - the specimen test needs in-memory fixtures and has the Border-group, `cssVar` and Current-article traps (2.1);
+  - `sameShape` has no `known` argument, so the Motion rule lives in `checkKind` and the Spacing `space.0` case stays pinned (2.3, existing test `directions-kind.test.mjs:157-158`);
+  - both `PROPOSED_BASE` reads (`:277`, `:283`) follow one change, and its splitter must match `groupOf`'s (2.2, 2.4);
+  - doc line 40 ("the table decides before the name") and line 41 ("may take a duration") contradict the new rules and are reworded in 2.5;
+  - re-check only: `scripts/directions-walk.test.mjs:53`, `scripts/directions-colour.test.mjs`, `invalid/unknown-token.json`, the byte-identical rerun (`directions.test.mjs:673`), the `AXIS_OF` comment, and `NOT_SPACE`/`SLOTS` (`:832-847`, which do not call `groupOf`);
+  - out of scope: `docs/architecture/directions.rules.md:15` and `directions.md:54` (owned by `/architect --update`, via 2.7), `CHANGELOG.md` (the bullet already says kind and axis), README and evals (no axis or gap content).
 
 CONSUMERS:
-- `groupOf` → `checkEntry` axis check (`scripts/directions.mjs:286`) and `specimen` row grouping (`:922`). Through `checkEntry` → `validateDirections` → `main` `--directions`/`--resolve` (`:1391`), `scripts/directions.test.mjs`, `scripts/directions-kind.test.mjs`, `scripts/directions-walk.test.mjs:53`, and every fixture under `scripts/fixtures/directions/`.
-- `sameShape` / `checkKind` → `checkEntry` (`scripts/directions.mjs:302`) only; skipped for known component tokens.
-- `AXIS_OF` → `checkEntry` (`:287`) only.
-- `resolvePick`, `impactOf` and `wontCarryOf` key off the axis a token sits on, not `groupOf`, so this unit doesn't change them.
-- `skills/create/references/directions.md` → read by the create skill's optional step 0 and by the doc-pinning tests (`scripts/directions.test.mjs:68`, `:968`, `:984`, `:1003`).
+- `groupOf` → `checkEntry` axis check (`scripts/directions.mjs:288`) and `specimen` row grouping (`:934`); through `checkEntry` → `validateDirections` → `main` `--directions`/`--resolve`, `scripts/directions.test.mjs`, `scripts/directions-kind.test.mjs`, `scripts/directions-walk.test.mjs:53`, every fixture under `scripts/fixtures/directions/`.
+- `checkKind` / `sameShape` → `checkEntry` (`:304`) only.
+- `PROPOSED_BASE` → `checkEntry` (`:277`, `:283`) only.
+- `wordsOf` (new, module-private) → `groupOf`, `checkEntry`.
+- `skills/create/references/directions.md` → the create skill's optional step 0, the doc-pinning tests (`scripts/directions.test.mjs:68`, `:970`, `:986`, `:1006`) and the new doc test (2.5).
