@@ -992,7 +992,7 @@ test("create names --directions only in an optional step 0 linking directions.md
   const sha = (s) => createHash("sha256").update(s).digest("hex");
   assert.equal(
     sha(section(doc, "## Loop (max 3 rounds)")),
-    "7dc4dc4318cd78e39af84e305988ec5386bd7503b369e280ed61629773157eba",
+    "c4332c8fe2ca37edc42f4fb9a5ed19e840996da46fd7a2ebe2034c38c6a836bb",
   );
   assert.equal(
     sha(section(doc, "## Stop condition")),
