@@ -5,5 +5,8 @@
   "description": "Designs, builds, measures and refines web and mobile UI until it meets a scored quality bar.",
   "author": { "name": "Kieran" },
   "license": "MIT",
-  "keywords": ["ui", "design", "design-system", "accessibility", "web-vitals", "playwright"]
+  "keywords": ["ui", "design", "design-system", "accessibility", "web-vitals", "playwright"],
+  "dependencies": [
+    { "name": "modern-web-guidance", "marketplace": "googlechrome", "version": "^1.0" }
+  ]
 }

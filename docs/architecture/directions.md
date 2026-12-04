@@ -3,7 +3,7 @@
 > and `/architect --update directions` should be run.
 
 # Directions architecture
-_Last verified: 2026-10-28 at `8fd5399` · Source idea: [design-directions](../ideas/design-directions.md)_
+_Last verified: 2026-11-05 at `4636d6f` · Source idea: [design-directions](../ideas/design-directions.md)_
 
 ## In plain English
 `create --directions` adds one optional step before artist builds anything.
@@ -41,15 +41,15 @@ flowchart LR
   C -->|directions.mjs --resolve| P[(pick.json: tokenDiff, contrastWarnings, impact, wontCarry)]
   P --> DS[skills/design-system init step 8]
   DS -->|accepted diff| TF[(DESIGN.md + token files: current theme)]
-  TF --> L[create loop: verify + reuse-check + design-critic, unchanged gates]
+  TF --> L[create loop: verify + reuse-check + design-critic, same gates]
 ```
 
 ## Decisions
 | id | decision | why | rejected alternatives |
 |---|---|---|---|
-| ARCH-DIRECTIONS-01 | Opt-in `create --directions`, procedure in a reference pack | ARCH-PLUGIN-07 fixes four skills, and the default flow stays untouched | a new `explore` skill (needs an amendment); offering it on every new page; always on (cost) |
+| ARCH-DIRECTIONS-16 (supersedes 01) | Opt-in `create --directions`, procedure in a reference pack | ARCH-PLUGIN-07 fixes four skills, and the directions step never edits the Loop or Stop condition (their text is pinned by sha256 and re-pinned only by a plan that changes the loop on purpose) | a new `explore` skill (needs an amendment); offering it on every new page; always on (cost) |
 | ARCH-DIRECTIONS-02 | Fixed ten schools in a `SCHOOLS` constant, mirrored in directions.md | the user ruled out custom schools; one owner plus a test stops the list drifting | free-form styles; an opt-in UI/UX Pro catalogue as the source |
-| ARCH-DIRECTIONS-03 | Current plus 3–5 directions, distinct, at least one ambitious, written in-session | homogenisation research says to present contrasting alternatives; one agent and one critic per round (ARCH-PLUGIN-09/10) | a council of agents (blocked on root-only hosts, N× cost); a critic call per direction |
+| ARCH-DIRECTIONS-03 | Current plus 3–5 directions, distinct, at least one ambitious, written in-session | homogenisation research says to present contrasting alternatives; one agent and one critic per round (ARCH-PLUGIN-09/42) | a council of agents (blocked on root-only hosts, N× cost); a critic call per direction |
 | ARCH-DIRECTIONS-04 | Current values come from DESIGN.md via design-md.mjs; the concept name is a judgement | numbers and values come from scripts (ARCH-VERIFY-18) | the model retyping current tokens; an automatic style classifier (no reliable method found) |
 | ARCH-DIRECTIONS-05 | directions.json maps existing or proposed token names, light and dark | a pick must land as a theme diff (ARCH-PLUGIN-35), and markup cannot be mixed | directions as generated HTML; layout as a mixable axis |
 | ARCH-DIRECTIONS-06 | One script renders a fixed sample screen in three views | deterministic, testable, about 1× cost, no app build | N real page builds (0xdesign-style); a temporary dev route; a canvas tool |
@@ -63,7 +63,7 @@ flowchart LR
 | ARCH-DIRECTIONS-14 | Starts after component_token_literals and skill-create-optimise (met); component formats inventory cannot parse (`.svelte`, `.astro`, `.marko`, `.riot`), found by a bounded project walk, show impact as unsupported, never zero, including when the walk stops at its limit | the "won't carry across" list depends on it, and they share SKILL.md files; inventory never lists those files, so only a walk can see them | starting in parallel (merge conflicts, an empty warning list); trusting inventory contents alone (the unsupported branch never fired) |
 | ARCH-DIRECTIONS-15 | Self-contained page, strict CSP, escaping, CSS value grammar that names every accepted form (rgba/hsla, `deg`, bare numbers, `cubic-bezier()`, easing keywords, `inset`); colour functions take numeric arguments only | token values are untrusted, and a style attribute is an injection sink; motion, type and shape tokens need these safe forms, and the rule must match the code | allowing arbitrary CSS strings; a page with no script (pick & mix needs JS); keeping the shorter 07 list (rule and code disagree) |
 
-Inherited and unchanged: ARCH-PLUGIN-07/09/10/11 (skills, agent, critic),
+Inherited and not changed by this step: ARCH-PLUGIN-07/09/42/43 (skills, agent, critic),
 ARCH-PLUGIN-14/38 (only design-system writes DESIGN.md and token files, after
 you accept a diff), ARCH-PLUGIN-24/28 (the stop condition and motion rules
 apply to the ambitious pick too), ARCH-PLUGIN-35 (Themes, light and dark),
