@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync, spawnSync, execFile } from "node:child_process";
+import { stageRubric } from "./critic-prep.mjs";
 import { promisify } from "node:util";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -163,6 +164,31 @@ test("exit 2 when the staged target is a symlink; the link target is untouched",
   assert.equal(readFileSync(victim, "utf8"), "keep");
 });
 
+test("a symlink planted at the old predictable temp name is not followed: its target is untouched", () => {
+  const dir = tmp();
+  const outside = tmp("cp-out-");
+  const victim = join(outside, "victim.md");
+  writeFileSync(victim, "keep");
+  mkdirSync(join(dir, ".artist"));
+  symlinkSync(victim, join(dir, ".artist", `.rubric.md.${process.pid}.tmp`));
+  const target = stageRubric(dir);
+  assert.equal(readFileSync(victim, "utf8"), "keep");
+  assert.equal(target, join(dir, ".artist", "rubric.md"));
+  assert.ok(lstatSync(target).isFile() && !lstatSync(target).isSymbolicLink(), "regular file");
+  assert.deepEqual(readFileSync(target), readFileSync(SOURCE));
+  const left = readdirSync(join(dir, ".artist")).filter((n) => /^\.rubric\.md\..*\.tmp$/.test(n) && n !== `.rubric.md.${process.pid}.tmp`);
+  assert.deepEqual(left, [], "no temp file of ours is left");
+});
+
+test("exit 2, empty stdout and the file unchanged when .artist is a regular file", () => {
+  const dir = tmp();
+  writeFileSync(join(dir, ".artist"), "not a dir");
+  const r = run(["--project", dir]);
+  assert.equal(r.status, 2);
+  assert.equal(r.stdout, "");
+  assert.equal(readFileSync(join(dir, ".artist"), "utf8"), "not a dir");
+});
+
 // -------------------------------------------------------------- preflight --
 
 test("a plain repo with no craftsman marker is not-craftsman (null)", () => {
@@ -271,6 +297,18 @@ test("malformed JSON is config-unreadable (null) and still exits 0", () => {
   assert.equal(out.dispatchable, null);
   assert.equal(out.reason, "config-unreadable");
   assertOnlyRubricAdded(before, snapshot(dir));
+});
+
+test("a malformed config beside a valid one: unknown verdict, and the message names the file and says craftsman ignores it", () => {
+  const dir = repo("cp-badmsg-");
+  put(dir, "craftsman.config.json", "{ not json");
+  put(dir, "craftsman.project.json", { execution: { builtinAgents: [CRITIC] } });
+  const out = preflightOf(dir);
+  assert.equal(out.reason, "config-unreadable");
+  assert.equal(out.dispatchable, null);
+  assert.ok(out.message.includes("craftsman.config.json"), out.message);
+  assert.ok(!out.message.includes("craftsman.project.json"), out.message);
+  assert.match(out.message, /ignor/i);
 });
 
 test("a malformed second file is config-unreadable even when the first allows", () => {
