@@ -5,8 +5,17 @@ Artist is a Claude Code plugin that designs, builds, measures and refines web an
 ## Install
 
 ```
+/plugin marketplace add GoogleChrome/modern-web-guidance
 /plugin marketplace add plantgreytrees/Artist
 /plugin install artist@artist-marketplace
+```
+
+Artist depends on Google Chrome's [`modern-web-guidance`](https://github.com/GoogleChrome/modern-web-guidance) plugin (`^1.0`), which keeps current web platform best practices in front of the agent while it builds and refines UI. Add its `googlechrome` marketplace first; installing Artist then installs the dependency automatically. From a shell, the equivalent is:
+
+```
+claude plugin marketplace add GoogleChrome/modern-web-guidance
+claude plugin marketplace add plantgreytrees/Artist
+claude plugin install artist@artist-marketplace
 ```
 
 ## Skills
