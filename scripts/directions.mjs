@@ -251,7 +251,9 @@ const sameShape = (a, b) =>
 function checkKind(where, name, value, known) {
   const shape = shapeOf(value);
   const was = known ? shapeOf(known.value) : null;
-  const ok = was ? sameShape(shape, was) : (shape === "family") === FONT_TOKEN.test(name);
+  // A Motion row holding 0 may take a duration; a bare 0 replacing a duration is still no CSS time.
+  const zeroTime = known?.kind === "motion" && was === "zero" && shape === "duration";
+  const ok = was ? sameShape(shape, was) || zeroTime : (shape === "family") === FONT_TOKEN.test(name);
   if (!ok)
     fail(
       "token-kind-mismatch",
@@ -262,8 +264,8 @@ function checkKind(where, name, value, known) {
 }
 
 // The axis each token group belongs to; a group missing here (component variables, unclassified names) may sit
-// on any axis. base keeps its own spacing/component rule.
-const AXIS_OF = { type: "type", motion: "motion", radius: "shape", elevation: "shape", spacing: "base" };
+// on any axis. base keeps its own spacing/component rule. border, stroke and outline tokens sit on shape.
+const AXIS_OF = { type: "type", motion: "motion", radius: "shape", elevation: "shape", border: "shape", spacing: "base" };
 
 function checkEntry(axis, name, entry, cur, opts) {
   const where = `${axis}.${name}`;
@@ -887,15 +889,25 @@ function sampleScreen(id, label) {
 
 // ---- tokens grouped for the specimen view ----
 
+const MOTION_WORDS = new Set(["dur", "duration", "delay", "ease", "easing", "motion"]);
+
 function groupOf(name, cur, entry) {
-  if (isModal(entry) || cur.tokens.get(name)?.colour) return "colour";
-  const kind = cur.tokens.get(name)?.kind;
-  if (kind === "component") return "other";
-  if (/dur|delay|ease|motion/i.test(name) || kind === "motion") return "motion";
+  const known = cur.tokens.get(name);
+  if (isModal(entry) || known?.colour) return "colour";
+  const kind = known?.kind;
+  // A component token or any --* variable may sit on any axis; a DESIGN.md Motion or Type scale row goes by its
+  // table, whatever it is called (ARCH-DIRECTIONS-05).
+  if (kind === "component" || name.startsWith("--")) return "other";
+  if (kind === "motion") return "motion";
+  if (kind === "type") return "type";
+  const words = name.toLowerCase().split(/[.-]/);
+  if (words.some((w) => MOTION_WORDS.has(w))) return "motion";
+  // A Spacing row still runs these name rules first: that table also holds the radius rows.
   if (/radius|round/i.test(name)) return "radius";
   if (/shadow|elev/i.test(name)) return "elevation";
-  if (/^space|^spacing|gap/i.test(name) || kind === "spacing") return "spacing";
-  if (kind === "type" || /font|body|heading|display|caption|title|text/i.test(name)) return "type";
+  if (/border|stroke|outline/i.test(name)) return "border";
+  if (kind === "spacing" || /^space|^spacing/i.test(name) || words.includes("gap")) return "spacing";
+  if (/font|body|heading|display|caption|title|text/i.test(name)) return "type";
   return "other";
 }
 
