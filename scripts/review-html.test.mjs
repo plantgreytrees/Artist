@@ -262,3 +262,70 @@ test("CLI --rounds form", () => {
     assert.ok(html.includes('src="../2026-01-01T00/375.png"'));
   });
 });
+
+const badges = (html) => (html.match(/<span class="badge">/g) || []).length;
+
+test("a scored round with no isolated flag is badged NOT ISOLATED", () => {
+  const { b } = setup(false);
+  const html = renderReview({ rounds: [{ runDir: b, report: rep(), scores }], outDir: b });
+  assert.equal(badges(html), 1);
+  assert.match(html, /<span class="badge">NOT ISOLATED<\/span>/);
+});
+
+test("isolated: true renders no badge; a round without scores never badges", () => {
+  const { b } = setup(false);
+  const iso = renderReview({ rounds: [{ runDir: b, report: rep(), scores, isolated: true }], outDir: b });
+  assert.equal(badges(iso), 0);
+  const noScores = renderReview({ rounds: [{ runDir: b, report: rep() }], outDir: b });
+  assert.equal(badges(noScores), 0);
+});
+
+test("the one-run-dir CLI form renders no badge", () => {
+  const { b } = setup(false);
+  execFileSync("node", [join(here, "review-html.mjs"), b]);
+  assert.equal(badges(readFileSync(join(b, "review.html"), "utf8")), 0);
+});
+
+test("isolationReason renders inside the badge, escaped", () => {
+  const { b } = setup(false);
+  const html = renderReview({
+    rounds: [{ runDir: b, report: rep(), scores, isolated: false, isolationReason: "no-config-at-root" }],
+    outDir: b,
+  });
+  assert.ok(html.includes('<span class="badge">NOT ISOLATED: no-config-at-root</span>'));
+  const evil = renderReview({
+    rounds: [{ runDir: b, report: rep(), scores, isolationReason: "<img src=x onerror=1>" }],
+    outDir: b,
+  });
+  assert.ok(!evil.includes("<img src=x"));
+  assert.ok(evil.includes("NOT ISOLATED: &lt;img src=x onerror=1&gt;"));
+});
+
+test("no reason, or an empty one, renders the bare badge", () => {
+  const { b } = setup(false);
+  for (const isolationReason of [undefined, ""]) {
+    const html = renderReview({ rounds: [{ runDir: b, report: rep(), scores, isolated: false, isolationReason }], outDir: b });
+    assert.ok(html.includes('<span class="badge">NOT ISOLATED</span>'));
+  }
+});
+
+test("CLI --rounds form carries isolationReason from rounds.json", () => {
+  const { root, a, b } = setup(false);
+  const out = join(root, "out2");
+  mkdirSync(out);
+  const rj = join(root, "rounds2.json");
+  writeFileSync(
+    rj,
+    JSON.stringify({
+      rounds: [
+        { runDir: a, scores, isolated: true },
+        { runDir: b, scores, isolationReason: "no-config-at-root" },
+      ],
+    }),
+  );
+  execFileSync("node", [join(here, "review-html.mjs"), "--rounds", rj, "--out", out]);
+  const html = readFileSync(join(out, "review.html"), "utf8");
+  assert.equal(badges(html), 1);
+  assert.ok(html.includes("NOT ISOLATED: no-config-at-root"));
+  assert.ok(!/(?:src|href)\s*=\s*["']?http/i.test(html));
+});
