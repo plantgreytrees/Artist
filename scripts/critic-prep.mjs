@@ -14,6 +14,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -112,12 +113,22 @@ export function stageRubric(project) {
   if (current && current.equals(source)) return target;
 
   // A uniquely named temp file in the same directory, then rename: two concurrent runs never leave a torn rubric.
-  const tmp = join(dir, `.rubric.md.${process.pid}.tmp`);
+  // "wx" refuses any existing entry, a planted symlink included, so the write cannot be steered elsewhere.
+  const tmp = join(dir, `.rubric.md.${process.pid}.${randomBytes(6).toString("hex")}.tmp`);
   try {
-    writeFileSync(tmp, source, { flag: "w", mode: 0o644 });
+    writeFileSync(tmp, source, { flag: "wx", mode: 0o644 });
+    // The directory may have been swapped for a link since the first look: check again before the rename.
+    const after = lstatOrNull(dir);
+    if (!after || after.isSymbolicLink() || !after.isDirectory()) {
+      throw new ToolError(`${dir} is no longer a plain directory; refusing to stage`);
+    }
+    if (!within(realpathSync(dir), realProject)) {
+      throw new ToolError(`${dir} now resolves outside the project; refusing to stage`);
+    }
     renameSync(tmp, target);
   } catch (e) {
     rmSync(tmp, { force: true });
+    if (e instanceof ToolError) throw e;
     throw new ToolError(`cannot stage ${target}: ${e.message}`);
   }
   return target;
@@ -172,7 +183,7 @@ function deepMerge(base, over) {
   return out;
 }
 
-// Read the config files at the root. Returns {state: "absent"|"unreadable"|"ok", execution}.
+// Read the config files at the root. Returns {state: "absent"|"unreadable"|"ok", execution}; "unreadable" names the file.
 function readConfigs(root) {
   let any = false;
   let execution = {};
@@ -182,17 +193,17 @@ function readConfigs(root) {
       lstatSync(file);
     } catch (e) {
       if (e.code === "ENOENT") continue;
-      return { state: "unreadable", any: true };
+      return { state: "unreadable", any: true, file };
     }
     any = true;
     let cfg;
     try {
       cfg = JSON.parse(readFileSync(file, "utf8"));
     } catch {
-      return { state: "unreadable", any };
+      return { state: "unreadable", any, file };
     }
-    if (!isPlain(cfg)) return { state: "unreadable", any };
-    if (cfg.execution !== undefined && !isPlain(cfg.execution)) return { state: "unreadable", any };
+    if (!isPlain(cfg)) return { state: "unreadable", any, file };
+    if (cfg.execution !== undefined && !isPlain(cfg.execution)) return { state: "unreadable", any, file };
     if (cfg.execution) execution = deepMerge(execution, cfg.execution);
   }
   return any ? { state: "ok", any, execution } : { state: "absent", any };
@@ -239,7 +250,7 @@ export function preflight({ project, env = process.env } = {}) {
   if (configs.state === "unreadable") {
     return result(
       "config-unreadable",
-      `craftsman config at ${root} could not be read or parsed; cannot tell whether ${CRITIC} is allowed`,
+      `${configs.file} could not be read or parsed, so craftsman ignores it; cannot tell whether ${CRITIC} is allowed`,
     );
   }
   if (configs.state === "absent") {
