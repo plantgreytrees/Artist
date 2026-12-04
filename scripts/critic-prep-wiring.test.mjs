@@ -94,3 +94,29 @@ test("README Craftsman setup names the git root, submodules and .artist/** scope
   assert.match(setupDoc, /NOT ISOLATED/);
   assert.match(setupDoc, /subagents/);
 });
+
+test("Setup step 3 covers exit 2, a not-dispatchable preflight and a still-isolated successful dispatch", () => {
+  const step3 = setup.split("\n").find((l) => /^3\. /.test(l));
+  assert.ok(step3, "Setup step 3 missing");
+  assert.match(step3, /Exit 2: show the user stderr and stop/);
+  assert.match(step3, /When `dispatchable` is not `true` and `reason` is not `not-craftsman`, tell the user `message` once and continue/);
+  assert.match(step3, /a successful dispatch is still isolated/);
+  assert.doesNotMatch(step3, /When `dispatchable` is `false`/);
+});
+
+test("Loop step 6 defers to the preflight's dispatchable: true, not a craftsman.config.json allowlist", () => {
+  const fallback = loopLines.find((l) => /^6\. /.test(l));
+  assert.ok(fallback, "Loop step 6 missing");
+  assert.match(fallback, /blocked unless the critic-prep preflight said `dispatchable: true`/);
+  assert.doesNotMatch(fallback, /unless `"artist:design-critic"` is in `craftsman\.config\.json`/);
+});
+
+test("the CHANGELOG critic bullet says older rounds.json files that omit isolated now show NOT ISOLATED", () => {
+  const bullets = read("CHANGELOG.md")
+    .split("\n")
+    .filter((l) => l.startsWith("- Isolated critic wiring in `create`"));
+  assert.equal(bullets.length, 1, "exactly one critic-loop bullet");
+  assert.match(bullets[0], /older `rounds\.json` files that omit `isolated` now show NOT ISOLATED/);
+  assert.match(bullets[0], /files with `isolated: true` render unchanged/);
+  assert.doesNotMatch(bullets[0], /older `rounds\.json` files render unchanged/);
+});
