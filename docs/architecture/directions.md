@@ -3,7 +3,7 @@
 > and `/architect --update directions` should be run.
 
 # Directions architecture
-_Last verified: 2026-12-05 at `1dc6925` · Source idea: [design-directions](../ideas/design-directions.md)_
+_Last verified: 2026-12-05 at `a040e97` · Source idea: [design-directions](../ideas/design-directions.md)_
 
 ## In plain English
 `create --directions` adds one optional step before artist builds anything.
@@ -31,7 +31,7 @@ flowchart LR
   U[user: create --directions] --> C[skills/create + references/directions.md]
   C -->|reads, judgement + evidence| DM[(docs/design/DESIGN.md)]
   C -->|writes perspectives| DJ[(.artist/directions/ts/directions.json)]
-  DJ --> S[scripts/directions.mjs]
+  DJ -->|each token on its axis, each value its token's kind| S[scripts/directions.mjs]
   DM -->|design-md.mjs| S
   INV[(docs/design/inventory.json)] -->|tokensUsed + usage| S
   RJ[(.artist/audit/reuse.json --all)] -.optional.-> S
@@ -62,6 +62,8 @@ flowchart LR
 | ARCH-DIRECTIONS-13 | node --test suite plus a create eval case | repo convention (ARCH-VERIFY-11, ARCH-PLUGIN-20) | manual checks |
 | ARCH-DIRECTIONS-14 | Starts after component_token_literals and skill-create-optimise (met); component formats inventory cannot parse (`.svelte`, `.astro`, `.marko`, `.riot`), found by a bounded project walk, show impact as unsupported, never zero, including when the walk stops at its limit | the "won't carry across" list depends on it, and they share SKILL.md files; inventory never lists those files, so only a walk can see them | starting in parallel (merge conflicts, an empty warning list); trusting inventory contents alone (the unsupported branch never fired) |
 | ARCH-DIRECTIONS-15 | Self-contained page, strict CSP, escaping, CSS value grammar that names every accepted form (rgba/hsla, `deg`, bare numbers, `cubic-bezier()`, easing keywords, `inset`); colour functions take numeric arguments only | token values are untrusted, and a style attribute is an injection sink; motion, type and shape tokens need these safe forms, and the rule must match the code | allowing arbitrary CSS strings; a page with no script (pick & mix needs JS); keeping the shorter 07 list (rule and code disagree) |
+| ARCH-DIRECTIONS-17 | Each axis holds only its own kind of token, and a value keeps the kind of the token it replaces; a known Type or Motion row binds by its DESIGN.md table, other tokens by the words of their name, and a Motion row holding `0` takes only `0` or a duration | a mixed pick lands as one theme diff, so a font family on a type size or a duration on a length would break the built page; the table is a better witness than a name for rows that have one, but the Spacing table also holds the radius rows, so those still go by name | checking the value grammar alone (a family passes it on any token); binding every token by name (a Type row called `text.release` would fall off its axis); making a bare `0` a duration (it is not a CSS time) |
+| ARCH-DIRECTIONS-18 | Fonts travel as `font.family.body` and `font.family.heading` tokens on the type axis, defaulting to the school's pair, read from one function, and a type pick carries them in `tokenDiff` | the preview, the specimen, the copied files and `pick.json` previously disagreed (a pick showed bold-block's fonts but its diff was a size change); the name follows the DESIGN.md Type scale rows | a separate fonts field in `directions.json`; leaving fonts out of the diff and re-deriving them in design-system |
 
 Inherited and not changed by this step: ARCH-PLUGIN-07/09/42/43 (skills, agent, critic),
 ARCH-PLUGIN-14/38 (only design-system writes DESIGN.md and token files, after
@@ -113,6 +115,9 @@ to gitignore. DESIGN.md and the token files stay design-system's alone.
 - Contrast is not computed for gradient or `var()` values; the page shows a
   "not checked" badge for those pairs instead of an all-pass note.
 - React Native projects get a web approximation of their theme.
+- Names the validator has not seen are matched by their words, not by a name grammar. Radius, shadow and border patterns still match inside a name
+  (`round` in `background`), and a name that mixes a gap word with a motion, radius, shadow or border word can sit on `base` and on that other axis. These
+  are recorded as follow-ups in `docs/plans/scrutinise-investigate-directions-token-kind.md` and never reach CSS or HTML (names pass `cssVar` and `esc()`).
 
 ## Glossary
 - **School**: one of the ten fixed design styles a direction starts from.
@@ -121,7 +126,11 @@ to gitignore. DESIGN.md and the token files stay design-system's alone.
 - **Direction**: a school adapted to the project, written as token values per
   axis.
 - **Axis**: palette, type, shape & depth, motion (mixable); base (not
-  mixable).
+  mixable). Each holds only its own kind of token: palette colours, type the
+  Type scale and fonts, shape radius, shadow and borders, motion durations
+  and easings, base spacing and component tokens.
+- **Font token**: `font.family.body` or `font.family.heading`, a type-axis
+  token holding a font family; the school's pair when a direction sets none.
 - **Pick line**: the one-line `artist-pick v1 …` record copied from the page
   back into chat.
 - **Won't carry across**: a component that hard-codes values instead of using
