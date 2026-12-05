@@ -30,7 +30,7 @@ units:
     language: javascript (node ESM)
     security: high
     scope:
-      read: [scripts/directions.mjs]
+      read: [scripts/directions.mjs, scripts/directions-kind.test.mjs, scripts/directions.test.mjs, skills/create/references/directions.md]
       docs: [docs/architecture/directions.rules.md, docs/architecture/verify.rules.md, docs/architecture/plugin.rules.md]
       write: [scripts/directions.mjs, scripts/directions-kind.test.mjs, scripts/directions.test.mjs, skills/create/references/directions.md]
     arch: [ARCH-DIRECTIONS-05, ARCH-DIRECTIONS-13, ARCH-DIRECTIONS-15, ARCH-PLUGIN-35, ARCH-VERIFY-11]
