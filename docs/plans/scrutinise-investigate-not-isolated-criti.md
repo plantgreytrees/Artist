@@ -6,7 +6,7 @@ parent: docs/plans/investigate-not-isolated-criti.md
 children: []
 priority: P1
 classification: in-scope (fix round on merged code from an isolated /scrutinise of 719fb8e, beb403a and 753e9a7; reviewer found 0 Architecture findings, so no decided rule is broken: ARCH-VERIFY-29, ARCH-PLUGIN-42/43, ARCH-DIRECTIONS-16 checks hold). Owner decisions D1-D4 of docs/plans/investigate-not-isolated-criti.md stand.
-tracker_rows: [scrutinise-investigate-not-isolated-criti#scrutinise-critic-prep, scrutinise-investigate-not-isolated-criti#scrutinise-create-prose]
+tracker_rows: [scrutinise-investigate-not-isolated-criti#scrutinise-critic-prep, scrutinise-investigate-not-isolated-criti#scrutinise-create-prose, scrutinise-investigate-not-isolated-criti#scrutinise-round2]
 guards:
   blast_radius: done
   completeness_sweep: done
@@ -48,6 +48,19 @@ units:
       write: [skills/create/SKILL.md, CHANGELOG.md, scripts/critic-prep-wiring.test.mjs, scripts/directions.test.mjs]
     arch: [ARCH-PLUGIN-08, ARCH-PLUGIN-42, ARCH-PLUGIN-43, ARCH-DIRECTIONS-13, ARCH-DIRECTIONS-16, ARCH-VERIFY-11]
     tooling: { implementer: implementer, gates: [], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
+  - id: 3
+    scope_id: scrutinise-round2
+    project: "."
+    depends_on: []
+    module: skills/create/SKILL.md Loop step 6 + critic-prep.mjs hardening + tests + Loop pin (round-2 review findings)
+    language: javascript (node ESM) + markdown
+    security: high
+    scope:
+      read: [skills/create/SKILL.md, scripts/critic-prep.mjs, scripts/critic-prep.test.mjs, scripts/critic-prep-wiring.test.mjs, scripts/directions.test.mjs]
+      docs: [docs/architecture/plugin.rules.md, docs/architecture/verify.rules.md, docs/architecture/directions.rules.md]
+      write: [skills/create/SKILL.md, scripts/critic-prep.mjs, scripts/critic-prep.test.mjs, scripts/critic-prep-wiring.test.mjs, scripts/directions.test.mjs]
+    arch: [ARCH-PLUGIN-03, ARCH-PLUGIN-08, ARCH-PLUGIN-42, ARCH-VERIFY-11, ARCH-VERIFY-29, ARCH-DIRECTIONS-13, ARCH-DIRECTIONS-16]
+    tooling: { implementer: implementer, gates: [security-auditor], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
 ---
 
 # Plan: scrutinise — critic isolation fix round
@@ -79,8 +92,20 @@ Depends on: none
 - [ ] 2.5 [Loop pin · ARCH-DIRECTIONS-16] Replace only the `## Loop (max 3 rounds)` sha256 at `scripts/directions.test.mjs:992-995` with the value the test reports for the final Loop text; touch nothing else, leave the Stop condition pin → accept: only that hash changed in the diff; `node --test scripts/directions.test.mjs` green
 - [ ] 2.6 Run `node --test scripts/*.test.mjs` and `wc -l skills/create/SKILL.md` → accept: exit 0 apart from the sandbox-only browser tests; SKILL.md under 500 lines (ARCH-PLUGIN-08)
 
+### Step 3 — scrutinise-round2 (., javascript + markdown, high) — added after the second isolated review of steps 1-2
+Tooling: implementer implementer · gates security-auditor · skills test-driven-development · guards secrets-scan
+Depends on: none (steps 1 and 2 are merged)
+Findings (isolated reviewer, verified by root at the cited lines): R1 [Warning · Cross-unit] `skills/create/SKILL.md:56` Loop step 6 reads "(blocked unless the critic-prep preflight said `dispatchable: true`)", wrong when the project is not a craftsman project (`dispatchable: null`, message "the critic dispatch is not gated", `critic-prep.mjs:248`) or the config is unreadable; step 6 contradicts Setup step 3 and ARCH-PLUGIN-03, and `scripts/critic-prep-wiring.test.mjs:110` pins the defect. R2 [Suggestion · Correctness] `critic-prep.mjs:98` `realpathSync(dir)` and the cleanup `rmSync` at `:130` can throw a non-ToolError (exit 1 and a stack trace instead of exit 2). R3 [Suggestion · Correctness] `critic-prep.mjs:250-254` the unreadable-config message says craftsman ignores the file yet "cannot tell" the verdict. R4 [Suggestion · Test-coverage] `critic-prep.test.mjs:167-180` passes without `wx` and nothing covers the pre-rename re-check. R5 [Suggestion · Security] the residual race windows (`:98` to `:119`, `:125` to `:128`) are bounded by `wx` and random names; document the bound.
+- [ ] 3.1 [R1 · R4 · tests first] In `scripts/critic-prep-wiring.test.mjs` (`:110`) assert Loop step 6 limits the block to a craftsman project: it contains "in a craftsman project" and "unless the critic-prep preflight said `dispatchable: true`" and does not claim the dispatch is blocked in general. In `scripts/critic-prep.test.mjs` give `stageRubric(project, opts)` an optional second argument `{suffix, beforeRename}` (test seam, default behaviour unchanged) and add: (a) with `suffix: "fixed"` and a symlink planted at `.artist/.rubric.md.<pid>.fixed.tmp` pointing outside, `stageRubric` throws `ToolError`, the outside file is unchanged and `.artist/rubric.md` is not created (proves `wx`); (b) a `beforeRename` hook that replaces `.artist` with a symlink to an outside directory makes `stageRubric` throw `ToolError`, leaves no temp file, and the outside directory empty (proves the re-check) → accept: each new assertion fails on c00ea76
+- [ ] 3.2 [R1 · inside the pinned Loop] `skills/create/SKILL.md:56`: replace the parenthetical with "(in a craftsman project it is blocked unless the critic-prep preflight said `dispatchable: true`; elsewhere nothing gates it)" → accept: 3.1 wiring assertion green
+- [ ] 3.3 [R2 · R3 · R5] `scripts/critic-prep.mjs`: wrap the `realpathSync(dir)` at `:98` so a failure throws `ToolError`, wrap the cleanup `rmSync(tmp, {force: true})` in its own try/catch, add the `{suffix, beforeRename}` seam from 3.1 (suffix replaces the random part, `beforeRename(dir, tmp)` runs after the write and before the re-check), change the unreadable-config message to "…could not be read or parsed, so craftsman ignores it; the preflight does not guess the verdict", and add a comment at the write that the remaining window is bounded by `wx` and the random name → accept: 3.1 green; the existing message test still passes
+- [ ] 3.4 [Loop pin · ARCH-DIRECTIONS-16] Replace only the `## Loop (max 3 rounds)` sha256 in `scripts/directions.test.mjs` (`:992-995`) with the value the test reports; touch nothing else → accept: only that hash changed; `node --test scripts/directions.test.mjs` green
+- [ ] 3.5 Run `node --test scripts/*.test.mjs` and `wc -l skills/create/SKILL.md` → accept: exit 0 apart from sandbox-only browser tests; SKILL.md under 500 lines
+
+Follow-ups, not driven: craftsman's `configRoots` can merge a workspace root's config (`core.mjs:581-584`) while critic-prep reads only the judged root; a dangling-symlink config is `config-unreadable` here but skipped by craftsman (`existsSync`).
+
 ## Sequencing
-The two steps write disjoint files and run in either order. Tests first inside each step; finding 1 and its tests come first in step 1; the Loop pin is re-pinned last in step 2, after every Loop edit.
+Steps 1 and 2 are merged. Step 3 stands alone: tests first (3.1), then the script (3.3) and the Loop text (3.2), the Loop pin last (3.4). The two original steps write disjoint files and run in either order. Tests first inside each step; finding 1 and its tests come first in step 1; the Loop pin is re-pinned last in step 2, after every Loop edit.
 
 ## Follow-ups (flagged, not driven)
 - The preflight judges `$CLAUDE_PROJECT_DIR`'s root when the variable is visible to the script, else `--project`'s git toplevel; craftsman may use a session pin or the cwd instead, so the two can judge different roots (unverified whether a Bash-run script sees the variable).
