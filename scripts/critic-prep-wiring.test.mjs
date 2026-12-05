@@ -107,7 +107,10 @@ test("Setup step 3 covers exit 2, a not-dispatchable preflight and a still-isola
 test("Loop step 6 defers to the preflight's dispatchable: true, not a craftsman.config.json allowlist", () => {
   const fallback = loopLines.find((l) => /^6\. /.test(l));
   assert.ok(fallback, "Loop step 6 missing");
-  assert.match(fallback, /blocked unless the critic-prep preflight said `dispatchable: true`/);
+  assert.match(fallback, /in a craftsman project/);
+  assert.match(fallback, /unless the critic-prep preflight said `dispatchable: true`/);
+  assert.match(fallback, /elsewhere nothing gates it/);
+  assert.doesNotMatch(fallback, /\(blocked unless the critic-prep preflight/);
   assert.doesNotMatch(fallback, /unless `"artist:design-critic"` is in `craftsman\.config\.json`/);
 });
 
