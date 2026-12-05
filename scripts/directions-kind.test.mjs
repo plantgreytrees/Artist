@@ -37,6 +37,22 @@ const curWith = (table, ...rows) => {
 };
 const proposed = (value) => ({ value, proposed: true });
 
+// One rendered specimen article of the page.
+const specimenOf = (html, id) =>
+  new RegExp(`<article class="spec scope" data-v="${id}">[\\s\\S]*?</article>`).exec(html)?.[0] ?? "";
+// An article's token names per group heading: { "Type ramp": ["body", ...], ... }, read from each <small>name: value</small>.
+const groupsIn = (article) =>
+  Object.fromEntries(
+    article
+      .split("<h5>")
+      .slice(1)
+      .map((part) => [
+        part.split("</h5>")[0],
+        [...part.matchAll(/<small>([^<]*)<\/small>/g)].map((m) => m[1].slice(0, m[1].indexOf(": "))),
+      ]),
+  );
+const ids = (html) => [...html.matchAll(/<article class="spec scope" data-v="([^"]+)">/g)].map((m) => m[1]);
+
 // ---- a value keeps the kind of the token it replaces (R1) ----
 
 test("a value of another kind than the DESIGN.md token it replaces exits 2 token-kind-mismatch", () => {
@@ -145,6 +161,57 @@ test("a border token is a shape token, and a --* colour still belongs on palette
   );
 });
 
+// ---- the specimen files each token under the group its kind or name gives (ARCH-DIRECTIONS-05, 13) ----
+
+test("each specimen article groups its tokens: Type ramp, Spacing, Radius and Motion, with no Border group", () => {
+  const { html } = renderDirections({ directions: validateDirections(valid(), cur), current: cur });
+  const direction = ids(html).filter((id) => id !== "current");
+  assert.ok(direction.length >= 3, `the fixture renders directions: ${direction}`);
+  assert.deepEqual(groupsIn(specimenOf(html, "current"))["Type ramp"], ["body", "heading"]);
+  for (const id of direction) {
+    const g = groupsIn(specimenOf(html, id));
+    assert.deepEqual(g["Type ramp"].sort(), ["body", "font.family.body", "font.family.heading", "heading"], id);
+    assert.deepEqual(g["Spacing"].sort(), ["space.2", "space.4"], id);
+    assert.deepEqual(g["Radius"], ["radius.md"], id);
+    assert.deepEqual(g["Motion"].sort(), ["dur.fast", "ease.out"], id);
+    assert.equal(g["Other"], undefined, `${id}: the plain fixture has nothing for Other`);
+  }
+});
+
+test("a known Type row files under Type ramp whatever it is called; border and --* tokens file under Other", () => {
+  const gap = curWith("type", "| paragraph.gap | 1rem | 1.5 | paragraph spacing |");
+  const d = valid();
+  d.directions[0].shape = { "border.width": proposed("3px") };
+  d.directions[0].type = { "--btn-radius": proposed("4px") };
+  const { html } = renderDirections({ directions: validateDirections(d, gap), current: gap });
+  const own = groupsIn(specimenOf(html, d.directions[0].id));
+  assert.ok(own["Type ramp"].includes("paragraph.gap"), JSON.stringify(own));
+  assert.ok(!own["Spacing"].includes("paragraph.gap"), "a Type row never files under Spacing for its gap word");
+  assert.deepEqual(own["Other"].sort(), ["--btn-radius", "border.width"]);
+  assert.ok(groupsIn(specimenOf(html, "current"))["Type ramp"].includes("paragraph.gap"), "Current");
+  assert.equal(groupsIn(specimenOf(html, d.directions[1].id))["Other"], undefined);
+});
+
+test("a Spacing row named like a radius files under Radius", () => {
+  const renamed = curWith("spacing", "| rounded.lg | 12px |");
+  const { html } = renderDirections({ directions: validateDirections(valid(), renamed), current: renamed });
+  assert.ok(groupsIn(specimenOf(html, "current"))["Radius"].includes("rounded.lg"));
+});
+
+// ---- a token name is read in whole words, in any spelling (ARCH-DIRECTIONS-05) ----
+
+test("a motion word counts in dot, dash, underscore and camelCase spellings", () => {
+  for (const name of ["dur_slow", "motion_slow", "durSlow"]) {
+    throwsNamed(() => validateDirections(withEntry("shape", name, proposed("400ms")), cur), "axis-kind-mismatch");
+    assert.doesNotThrow(() => validateDirections(withEntry("motion", name, proposed("400ms")), cur), `motion.${name}`);
+  }
+  for (const [axis, name, value] of [
+    ["motion", "motion.duration.slow", proposed("400ms")],
+    ["motion", "easing.in-out", proposed("ease-in-out")],
+  ])
+    assert.doesNotThrow(() => validateDirections(withEntry(axis, name, value), cur), `${axis}.${name}`);
+});
+
 // ---- a Motion zero may take a duration (ARCH-DIRECTIONS-05) ----
 
 test("a Motion row holding 0 takes a duration; a bare 0 is not a CSS time", () => {
@@ -154,6 +221,39 @@ test("a Motion row holding 0 takes a duration; a bare 0 is not a CSS time", () =
   throwsNamed(() => validateDirections(withEntry("motion", "dur.fast", "0"), instant), "token-kind-mismatch");
   const zero = curWith("spacing", "| space.0 | 0 |");
   throwsNamed(() => validateDirections(withEntry("base", "space.0", "150ms"), zero), "token-kind-mismatch");
+});
+
+test("a Motion row holding 0 takes only a 0 or a duration, and a Spacing 0 row still takes a length or a number", () => {
+  const instant = curWith("motion", "| dur.instant | 0 |");
+  for (const value of ["8px", "1.5"])
+    throwsNamed(() => validateDirections(withEntry("motion", "dur.instant", value), instant), "token-kind-mismatch");
+  for (const value of ["100ms", "0ms", "0"])
+    assert.doesNotThrow(() => validateDirections(withEntry("motion", "dur.instant", value), instant), value);
+  const zero = curWith("spacing", "| space.0 | 0 |");
+  for (const value of ["8px", "0"])
+    assert.doesNotThrow(() => validateDirections(withEntry("base", "space.0", value), zero), value);
+  throwsNamed(() => validateDirections(withEntry("base", "space.0", "150ms"), zero), "token-kind-mismatch");
+  throwsNamed(() => validateDirections(withEntry("motion", "dur.fast", "0"), cur), "token-kind-mismatch");
+  assert.doesNotThrow(() => validateDirections(withEntry("shape", "radius.md", "0"), cur));
+});
+
+test("a known Spacing row whose name holds a motion word goes by its name, not its table", () => {
+  const offset = curWith("spacing", "| motion.offset | 8px |");
+  assert.doesNotThrow(() => validateDirections(withEntry("motion", "motion.offset", "12px"), offset), "motion");
+  assert.doesNotThrow(() => validateDirections(withEntry("base", "motion.offset", "12px"), offset), "base");
+  for (const axis of ["type", "shape"])
+    throwsNamed(() => validateDirections(withEntry(axis, "motion.offset", "12px"), offset), "axis-kind-mismatch");
+});
+
+// ---- a gap token is a spacing token, so it goes on base (ARCH-DIRECTIONS-05) ----
+
+test("a proposed token with a gap word validates on base and on no other axis", () => {
+  for (const name of ["paragraph.gap", "row-gap", "--btn-gap", "rowGap"])
+    assert.doesNotThrow(() => validateDirections(withEntry("base", name, proposed("1rem")), cur), `base.${name}`);
+  for (const axis of ["type", "shape", "motion", "palette"])
+    for (const name of ["paragraph.gap", "row-gap"])
+      throwsNamed(() => validateDirections(withEntry(axis, name, proposed("1rem")), cur), "axis-kind-mismatch");
+  throwsNamed(() => validateDirections(json("invalid", "base-non-token.json"), cur), "base-not-token");
 });
 
 // ---- fonts travel as font.family tokens (C2) ----
@@ -175,8 +275,6 @@ test("a type pick carries the school's default fonts the page previews", () => {
 // ---- an explicit font.family token beats the school's pair (ARCH-DIRECTIONS-12) ----
 
 test("an explicit font.family.body is copied and labelled; without one the school's default is", () => {
-  const specimenOf = (html, id) =>
-    new RegExp(`<article class="spec scope" data-v="${id}">[\\s\\S]*?</article>`).exec(html)?.[0] ?? "";
   const before = renderDirections({ directions: validateDirections(valid(), cur), current: cur });
   assert.ok(!before.copies.some((c) => c.rel.startsWith("fonts/orbitron/")), "no fixture direction is retro-futurist");
   assert.ok(
@@ -240,4 +338,28 @@ test("a font.family row is never taken as the sample screen's body or heading si
   const { html } = renderDirections({ directions: validateDirections(d, curF), current: curF });
   assert.ok(html.includes("--s-fs-body:var(--size-copy,1rem)"), "body size slot");
   assert.ok(html.includes("--s-fs-head:var(--size-large,1.5rem)"), "heading size slot");
+});
+
+// ---- the rule sentences in directions.md state what the code does ----
+
+test("directions.md states the axis, kind and gap rules the code enforces", () => {
+  const doc = readFileSync(join(here, "..", "skills", "create", "references", "directions.md"), "utf8");
+  for (const phrase of [
+    // the table binds Type and Motion rows; a Spacing row goes through the name rules first
+    "a Type scale row goes on `type` and a Motion row on `motion`, whatever it is called",
+    "a Spacing row still goes through the name rules first, because that table also holds the radius rows",
+    "a Spacing row whose name holds a motion word (a known `motion.offset`, say) goes by its name, not its table",
+    "Border, stroke and outline tokens go on `shape`",
+    "Component tokens, proposed `--*` variables and names that fit no group may sit on any axis",
+    "`base` may hold any Spacing row",
+    "when `base` and `shape` both set a token, the pick takes `shape`'s value",
+    "a proposed token whose name has a `gap` word goes on `base`",
+    "a bare `0` matches a length or a number",
+    "a Motion row holding `0` takes only a `0` or a duration",
+    "A zero duration is written `0ms`",
+    "A unitless number is not a length or a percentage",
+  ])
+    assert.ok(doc.toLowerCase().includes(phrase.toLowerCase()), `directions.md lacks: ${phrase}`);
+  assert.ok(!doc.includes("decides its axis before its name does"), "the old table-before-name sentence is gone");
+  assert.ok(!doc.includes("a Motion row holding `0` may take a duration"), "the old Motion 0 sentence is gone");
 });
