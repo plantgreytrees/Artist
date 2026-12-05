@@ -224,7 +224,10 @@ const onlyKeys = (o, keys, reason, where) => {
   for (const k of Object.keys(o))
     if (!keys.includes(k)) fail(reason, `unexpected key ${JSON.stringify(k)} in ${where}`);
 };
-const PROPOSED_BASE = /^(?:space|spacing)[.-]|^--/;
+// A name's words, split on `.`, `-`, `_` and a lower-to-upper camelCase step, lowercased: `durSlow` reads dur, slow.
+const wordsOf = (name) => name.split(/[._-]|(?<=[a-z])(?=[A-Z])/).map((w) => w.toLowerCase());
+// A proposed token base may hold: a space.* / spacing.* name, a --* variable, or a name with a whole `gap` word.
+const isProposedBase = (name) => /^(?:space|spacing)[.-]|^--/.test(name) || wordsOf(name).includes("gap");
 const FONT_TOKEN = /^font\.family\./;
 
 // The kind of value a token holds, or null when it is none the grammar names (empty, clamp(), vw, none):
@@ -251,9 +254,13 @@ const sameShape = (a, b) =>
 function checkKind(where, name, value, known) {
   const shape = shapeOf(value);
   const was = known ? shapeOf(known.value) : null;
-  // A Motion row holding 0 may take a duration; a bare 0 replacing a duration is still no CSS time.
-  const zeroTime = known?.kind === "motion" && was === "zero" && shape === "duration";
-  const ok = was ? sameShape(shape, was) || zeroTime : (shape === "family") === FONT_TOKEN.test(name);
+  // A Motion row holding 0 takes only a 0 or a duration, not a length or a number; a bare 0 replacing a duration is
+  // still no CSS time.
+  const ok = was
+    ? known.kind === "motion" && was === "zero"
+      ? shape === "zero" || shape === "duration"
+      : sameShape(shape, was)
+    : (shape === "family") === FONT_TOKEN.test(name);
   if (!ok)
     fail(
       "token-kind-mismatch",
@@ -264,7 +271,8 @@ function checkKind(where, name, value, known) {
 }
 
 // The axis each token group belongs to; a group missing here (component variables, unclassified names) may sit
-// on any axis. base keeps its own spacing/component rule. border, stroke and outline tokens sit on shape.
+// on any axis. base keeps its own spacing/component rule, and a proposed token with a gap word goes there (spacing).
+// border, stroke and outline tokens sit on shape.
 const AXIS_OF = { type: "type", motion: "motion", radius: "shape", elevation: "shape", border: "shape", spacing: "base" };
 
 function checkEntry(axis, name, entry, cur, opts) {
@@ -274,13 +282,13 @@ function checkEntry(axis, name, entry, cur, opts) {
   if (!isObj(o)) fail("entry-shape", where);
   onlyKeys(o, ["proposed", "value", "light", "dark"], "entry-shape", where);
   if ("proposed" in o && o.proposed !== true) fail("entry-shape", `${where}: proposed must be true`);
-  if (axis === "base" && !known && !(o.proposed && PROPOSED_BASE.test(name)))
+  if (axis === "base" && !known && !(o.proposed && isProposedBase(name)))
     fail("base-not-token", `${where}: base holds only spacing and component tokens`);
   if (o.proposed) {
     if (known) fail("proposed-exists", `${where} is already a DESIGN.md token`);
   } else if (!known) fail("unknown-token", `${where} is not in DESIGN.md; mark it "proposed": true`);
   if (axis === "base") {
-    const ok = known ? known.kind === "spacing" || known.kind === "component" : PROPOSED_BASE.test(name);
+    const ok = known ? known.kind === "spacing" || known.kind === "component" : isProposedBase(name);
     if (!ok) fail("base-not-token", `${where}: base holds only spacing and component tokens`);
   }
   const hasMode = "light" in o || "dark" in o;
@@ -900,7 +908,7 @@ function groupOf(name, cur, entry) {
   if (kind === "component" || name.startsWith("--")) return "other";
   if (kind === "motion") return "motion";
   if (kind === "type") return "type";
-  const words = name.toLowerCase().split(/[.-]/);
+  const words = wordsOf(name);
   if (words.some((w) => MOTION_WORDS.has(w))) return "motion";
   // A Spacing row still runs these name rules first: that table also holds the radius rows.
   if (/radius|round/i.test(name)) return "radius";

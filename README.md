@@ -59,6 +59,10 @@ Artist works without craftsman. If you use craftsman, add the design critic to i
 { "execution": { "builtinAgents": ["Explore", "artist:design-critic"] } }
 ```
 
+The allowlist must be in `craftsman.config.json` at the git root of the session. A submodule or nested repo needs its own file; craftsman does not read a parent's. `"execution": { "agentMode": "subagents" }` also lets the critic run. A unit run through `/orchestrate` must list `.artist/**` and `docs/design/DESIGN.md` in its `scope.read`, so the critic can read the staged rubric and the design system.
+
+`create` runs `scripts/critic-prep.mjs` first: it stages the rubric at `.artist/rubric.md` and warns, without blocking, when craftsman would stop the critic. When a round could not be scored in isolation, `review.html` badges it NOT ISOLATED and shows its reason (`allowlist-missing`, `no-config-at-root`, `config-unreadable`, `scope-blocked`, `unreadable-input`, `malformed-reply` or `dispatch-failed`); such a score came from the building session, so treat it as a self-assessment.
+
 ## Opt-in integrations
 
 Artist bundles only the `playwright` and `chrome-devtools` MCP servers. The following are never bundled; add the ones you want to your project `.mcp.json` or with `claude mcp add`. Check each project's docs for the current version and pin an exact one.

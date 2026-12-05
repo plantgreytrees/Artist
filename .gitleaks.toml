@@ -1,0 +1,12 @@
+# gitleaks config for the craftsman stop gate (`gitleaks dir . --no-banner --redact`).
+# Keeps every default rule; only skips craftsman's own gitignored session state.
+# `.craftsman/` holds doc snapshots keyed by plan path with git blob hashes as
+# values, so a plan named "...token-kind.md" trips generic-api-key. craftsman's
+# built-in fallback scanner already skips this directory (SKIP_DIRS).
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "craftsman session state (gitignored, never committed)"
+paths = ['''(^|/)\.craftsman/''']

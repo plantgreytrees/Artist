@@ -3,7 +3,7 @@
 > and `/architect --update directions` should be run.
 
 # Directions architecture
-_Last verified: 2026-11-05 at `4636d6f` · Source idea: [design-directions](../ideas/design-directions.md)_
+_Last verified: 2026-12-05 at `1dc6925` · Source idea: [design-directions](../ideas/design-directions.md)_
 
 ## In plain English
 `create --directions` adds one optional step before artist builds anything.
