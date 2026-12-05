@@ -3,7 +3,7 @@
 > and `/architect --update verify` should be run.
 
 # Verify architecture
-_Last verified: 2026-11-05 at `4636d6f` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md)_
+_Last verified: 2026-12-05 at `1dc6925` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md)_
 
 ## In plain English
 `scripts/verify.mjs` is the one place artist's numbers come from. Given a local
