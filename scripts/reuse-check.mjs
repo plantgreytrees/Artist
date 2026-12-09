@@ -481,8 +481,16 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
   const rows = components.map((r) => ({ name: r.name, path: r.path, props: meaningful(rowProps(r.props)) }));
   for (const item of res.new_components) {
     const found = current().filter((c) => c.path === item.file);
-    // No inventory entry of its own name: match by name only, never by another component's props.
-    const own = found.find((c) => c.name === item.name);
+    // Its own inventory entry: the same name, else the same name ignoring case and separators
+    // (`pricing-card.tsx` exports `PricingCard`), else in a .vue file a path-prefixed name
+    // (Nuxt: `pricing/Card.vue` is `PricingCard`). With none it matches by name only, never by
+    // the props of another component in the file.
+    const plain = (s) => s.toLowerCase().replace(/[-_.]/g, "");
+    const stem = plain(item.name);
+    const own =
+      found.find((c) => c.name === item.name) ??
+      found.find((c) => plain(c.name) === stem) ??
+      (/\.vue$/i.test(item.file) ? found.find((c) => plain(c.name).endsWith(stem)) : undefined);
     const self = { name: item.name, path: item.file, props: meaningful(own ? propSet(own) : []) };
     const dups = [...new Set(rows.filter((r) => nearDuplicate(self, r)).map((r) => r.name))].sort(cmpStr);
     if (dups.length) item.duplicates = dups;
