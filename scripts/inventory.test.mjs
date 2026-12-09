@@ -580,6 +580,20 @@ test("a token files directory entry is read like reuse-check reads it (custom --
   );
 });
 
+test("an exported constant is never inventoried under a truncated name", () => {
+  const inv = buildInventory([
+    {
+      path: "src/ui/plan.tsx",
+      content:
+        "export const PLAN_VARIANTS = { a: 1 };\nexport const Card$ = 1;\nexport function Plan() { return null; }\nexport function FAQ() { return null; }\n",
+    },
+  ]);
+  assert.deepEqual(
+    inv.components.map((c) => c.name),
+    ["FAQ", "Plan"],
+  );
+});
+
 test("an exported async function component is inventoried with its props", () => {
   const inv = buildInventory([
     {

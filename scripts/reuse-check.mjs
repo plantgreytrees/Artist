@@ -487,9 +487,13 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
     // the props of another component in the file.
     const plain = (s) => s.toLowerCase().replace(/[-_.]/g, "");
     const stem = plain(item.name);
+    // Of several names equal but for case, one with a lowercase letter is the component
+    // (`Plan`), not a constant beside it (`PLAN`).
+    const alike = found.filter((c) => plain(c.name) === stem);
     const own =
       found.find((c) => c.name === item.name) ??
-      found.find((c) => plain(c.name) === stem) ??
+      alike.find((c) => /[a-z]/.test(c.name)) ??
+      alike[0] ??
       (/\.vue$/i.test(item.file) ? found.find((c) => plain(c.name).endsWith(stem)) : undefined);
     const self = { name: item.name, path: item.file, props: meaningful(own ? propSet(own) : []) };
     const dups = [...new Set(rows.filter((r) => nearDuplicate(self, r)).map((r) => r.name))].sort(cmpStr);

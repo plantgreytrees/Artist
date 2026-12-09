@@ -116,7 +116,8 @@ function propsFor(content, name) {
 
 const exportedNames = (content) => {
   const out = [];
-  const re = /export\s+(?:default\s+)?(?:async\s+)?(?:function|const|class)\s+([A-Z][A-Za-z0-9]*)/g;
+  // a whole identifier only: `PLAN_VARIANTS` is not a component named `PLAN`
+  const re = /export\s+(?:default\s+)?(?:async\s+)?(?:function|const|class)\s+([A-Z][A-Za-z0-9]*)(?![\w$])/g;
   let m;
   while ((m = re.exec(content))) out.push(m[1]);
   return uniqSorted(out);
