@@ -71,6 +71,129 @@ test("the same hex inside the declared token file is not reported", () => {
 
 const one = (path, content) => checkReuse({ designMd, files: [{ path, content }] });
 
+// ---- new_components detection (ARCH-VERIFY-30 a-c). Seeded inline: nothing is added under fixtures/reuse. ----
+const BUTTON_ROW = "src/components/Button.tsx";
+const onDisk =
+  (...paths) =>
+  (p) =>
+    paths.includes(p);
+const comps = (list, opts = {}) =>
+  checkReuse({ designMd, files: list.map(([path, content]) => ({ path, content })), ...opts }).new_components;
+const cloneBtn = "export function Button() { return null; }\n";
+
+test("a same-name clone under components/ is reported while the inventoried file still exists", () => {
+  const r = comps([["src/components/marketing/Button.tsx", cloneBtn]], { exists: onDisk(BUTTON_ROW) });
+  assert.deepEqual(
+    r.map((x) => [x.name, x.file, x.justified]),
+    [["Button", "src/components/marketing/Button.tsx", false]],
+  );
+});
+
+test("an inventoried name exported outside components/ is reported while the inventoried file still exists", () => {
+  const r = comps([["src/features/x.tsx", "const a = 1;\n" + cloneBtn]], { exists: onDisk(BUTTON_ROW) });
+  assert.deepEqual(
+    r.map((x) => [x.name, x.file, x.line, x.justified]),
+    [["Button", "src/features/x.tsx", 2, false]],
+  );
+});
+
+test("with no exists predicate the inventoried path is assumed present, so a clone is still reported", () => {
+  assert.equal(comps([["src/components/marketing/Button.tsx", cloneBtn]]).length, 1);
+  assert.equal(comps([["src/features/x.tsx", cloneBtn]]).length, 1);
+});
+
+test("a moved component (its inventory row's path is gone) is not reported on either path", () => {
+  const gone = () => false;
+  assert.deepEqual(comps([["src/components/marketing/Button.tsx", cloneBtn]], { exists: gone }), []);
+  assert.deepEqual(comps([["src/features/x.tsx", cloneBtn]], { exists: gone }), []);
+});
+
+test("--all without a predicate reads existence from the scanned files: move exempt, clone reported", () => {
+  const moved = comps([["src/components/marketing/Button.tsx", cloneBtn]], {
+    all: true,
+    inventory: { components: [] },
+  });
+  assert.deepEqual(moved, []);
+  const clone = comps(
+    [
+      [BUTTON_ROW, cloneBtn],
+      ["src/components/marketing/Button.tsx", cloneBtn],
+    ],
+    { all: true, inventory: { components: [] } },
+  );
+  assert.deepEqual(
+    clone.map((x) => x.file),
+    ["src/components/marketing/Button.tsx"],
+  );
+});
+
+test("the file at the inventoried path itself is never a new component", () => {
+  assert.deepEqual(comps([[BUTTON_ROW, cloneBtn]], { exists: onDisk(BUTTON_ROW) }), []);
+});
+
+test("index files are named by their first exported PascalCase identifier, else their folder", () => {
+  const list = [
+    ["src/components/Fancy/index.tsx", "const helper = 1;\nexport function FancyCard() { return null; }\n"],
+    ["src/components/Other/index.tsx", "const other = () => null;\nexport default other;\n"],
+    ["src/components/Tile/index.vue", "<template><div /></template>\n"],
+    ["src/components/Barrel/index.ts", 'export { Thing } from "./Thing";\nexport * from "./x";\n'],
+  ];
+  const r = comps(list);
+  assert.deepEqual(
+    r.map((x) => [x.name, x.file]),
+    [
+      ["FancyCard", "src/components/Fancy/index.tsx"],
+      ["Other", "src/components/Other/index.tsx"],
+      ["Tile", "src/components/Tile/index.vue"],
+      ["Barrel", "src/components/Barrel/index.ts"],
+    ],
+  );
+  const j = comps(list, { justifications: { FancyCard: "asked for" } });
+  assert.deepEqual(
+    j.map((x) => x.justified),
+    [true, false, false, false],
+  );
+});
+
+test("an index file re-declaring an inventoried name is a clone", () => {
+  const r = comps([["src/components/cta/index.tsx", "export default function Button() { return null; }\n"]], {
+    exists: onDisk(BUTTON_ROW),
+  });
+  assert.deepEqual(
+    r.map((x) => [x.name, x.file]),
+    [["Button", "src/components/cta/index.tsx"]],
+  );
+});
+
+test("new components are de-duplicated by name and path, never by name alone", () => {
+  const card = "export function Card() { return null; }\n";
+  const two = comps([
+    ["src/components/a/Card.tsx", card],
+    ["src/components/b/Card.tsx", card],
+  ]);
+  assert.deepEqual(
+    two.map((x) => [x.name, x.file]),
+    [
+      ["Card", "src/components/a/Card.tsx"],
+      ["Card", "src/components/b/Card.tsx"],
+    ],
+  );
+  const exported = comps([
+    ["src/features/a.tsx", card],
+    ["src/features/b.tsx", card],
+  ]);
+  assert.deepEqual(
+    exported.map((x) => x.file),
+    ["src/features/a.tsx", "src/features/b.tsx"],
+  );
+  const same = comps([
+    ["src/components/a/Card.tsx", card],
+    ["src/components/a/Card.tsx", card],
+  ]);
+  assert.equal(same.length, 1);
+  assert.equal(comps([["src/features/a.tsx", card + card]]).length, 1);
+});
+
 test("off-scale spacing in CSS and Tailwind arbitrary values is raw_spacing", () => {
   const r = one("src/a.tsx", 'const s = { padding: "13px" }; const c = "p-[13px] md:gap-[0.8125rem]";');
   assert.deepEqual(r.raw_spacing.map((x) => x.value).sort(), ["0.8125rem", "13px"]);
@@ -700,7 +823,9 @@ test("--all: docs/design/** is never scanned for ratios and breakpoints are exem
 
 // ---- scrutinise round 1: DESIGN.md read through design-md.mjs (ARCH-VERIFY-25) ----
 test("a fenced ## Spacing example is not a section; the real Spacing scale still applies", () => {
-  const md = withSection("```md\n## Spacing\n| name | value | use |\n|---|---|---|\n| space.x | 13px | example |\n```\n");
+  const md = withSection(
+    "```md\n## Spacing\n| name | value | use |\n|---|---|---|\n| space.x | 13px | example |\n```\n",
+  );
   const r = checkReuse({ designMd: md, files: [{ path: "src/a.css", content: ".a{ padding: 13px; margin: 8px }" }] });
   assert.deepEqual(
     r.raw_spacing.map((x) => x.value),
@@ -710,7 +835,9 @@ test("a fenced ## Spacing example is not a section; the real Spacing scale still
 
 test("Spacing, Motion, Components and Layouts are read by header name, whatever the column order", () => {
   const flip = (block) =>
-    block.replace(/^\| (.+?) \| (.+?) \| (.+?) \|$/gm, (line, a, b, c) => (/^-+$/.test(a) ? line : `| ${b} | ${a} | ${c} |`));
+    block.replace(/^\| (.+?) \| (.+?) \| (.+?) \|$/gm, (line, a, b, c) =>
+      /^-+$/.test(a) ? line : `| ${b} | ${a} | ${c} |`,
+    );
   let md = designMd;
   for (const title of ["Spacing", "Motion", "Components", "Layouts"]) {
     md = md.replace(new RegExp(`(## ${title}\\n)([\\s\\S]*?)(\\n\\n)`), (_, h, body, tail) => h + flip(body) + tail);
@@ -744,7 +871,10 @@ test("--all: a Component tokens variable aliasing a colour token counts as a con
   const lit = withSection(
     "## Component tokens\n| component | variable | semantic | use |\n|---|---|---|---|\n| Chip | --chip-bg | #ff00ff | bg |\n",
   );
-  assert.equal(all([{ path: "src/x.css", content: ".chip{ background: var(--chip-bg) }" }], lit).ratios.colours.conforming, 0);
+  assert.equal(
+    all([{ path: "src/x.css", content: ".chip{ background: var(--chip-bg) }" }], lit).ratios.colours.conforming,
+    0,
+  );
 });
 
 test("--all: a file-path justification does not justify component_tokens or component_api items", () => {
@@ -799,4 +929,31 @@ test("CLI reads the default justifications.json from the --run folder under --pr
   );
   assert.equal(res.status, 0, res.stderr);
   assert.equal(JSON.parse(readFileSync(join(p, ".artist/audit/reuse.json"), "utf8")).unjustified, 0);
+});
+
+test("CLI checks the inventoried path on disk: a clone exits 1, a move exits 0", () => {
+  const clone = "src/components/marketing/Button.tsx";
+  const runIn = (withOriginal) => {
+    const p = mkdtempSync(join(tmpdir(), "clone-"));
+    writeFileSync(join(p, "DESIGN.md"), designMd);
+    mkdirSync(join(p, "src/components/marketing"), { recursive: true });
+    writeFileSync(join(p, clone), cloneBtn);
+    if (withOriginal) writeFileSync(join(p, "src/components/Button.tsx"), cloneBtn);
+    const out = mkdtempSync(join(tmpdir(), "reuse-"));
+    const res = spawnSync(
+      process.execPath,
+      [join(here, "reuse-check.mjs"), "--project", p, "--run", out, "--files", clone],
+      { encoding: "utf8" },
+    );
+    return { res, j: JSON.parse(readFileSync(join(out, "reuse.json"), "utf8")) };
+  };
+  const cloned = runIn(true);
+  assert.equal(cloned.res.status, 1, cloned.res.stderr);
+  assert.deepEqual(
+    cloned.j.new_components.map((x) => [x.name, x.file]),
+    [["Button", clone]],
+  );
+  const moved = runIn(false);
+  assert.equal(moved.res.status, 0, moved.res.stderr);
+  assert.deepEqual(moved.j.new_components, []);
 });
