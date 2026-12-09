@@ -133,3 +133,60 @@ test("the registry is a reference, not a new skill, agent or command", () => {
   ]);
   assert.deepEqual(readdirSync(join(root, "skills", "create")).sort(), ["SKILL.md", "references"]);
 });
+
+// ---- component security prose (ARCH-PLUGIN-45) ----
+const optimiseDoc = doc("optimise", "SKILL.md");
+const smellsOf = () => section(optimiseDoc, "## Security smells");
+
+test("create's Finish step and optimise's Security smells report both review lists", () => {
+  for (const [name, text] of [
+    ["create Finish", section(create, "## Finish")],
+    ["optimise Security smells", smellsOf()],
+  ]) {
+    assert.match(text, /`html_sinks`/, name);
+    assert.match(text, /`dynamic_render`/, name);
+    assert.match(text, /Report every item[^.]*to the user as needing human review/, name);
+    assert.match(text, /A justification never clears one/, name);
+    assert.match(text, /do not block the loop/, name);
+    assert.match(text, /Never describe a component as secure/, name);
+    assert.match(text, /text scan/, name);
+    assert.match(text, /`react\/no-danger`/, name);
+    assert.match(text, /`vue\/no-v-html`/, name);
+    assert.match(text, /the project's own linter/, name);
+  }
+});
+
+test("the review lists add nothing to the loop or the stop condition", () => {
+  const stop = section(create, "## Stop condition");
+  assert.doesNotMatch(stop, /html_sinks|dynamic_render|human review/);
+  assert.equal((stop.match(/^- /gm) || []).length, 6);
+  assert.doesNotMatch(section(create, "## Loop (max 3 rounds)"), /html_sinks|dynamic_render/);
+});
+
+test("web.md and mobile.md carry the component security lines", () => {
+  const security = (ref) => section(doc("create", "references", ref), "## Component security");
+  for (const ref of ["web.md", "mobile.md"]) {
+    const sec = security(ref);
+    assert.match(sec, /No raw-HTML sink fed by a prop/, ref);
+    assert.match(sec, /URL-bearing props/, ref);
+    assert.match(sec, /scheme/, ref);
+    assert.match(sec, /Spread only typed pass-through props, never a data object/, ref);
+    assert.match(sec, /human review/, ref);
+  }
+  for (const s of ["dangerouslySetInnerHTML", "v-html", "{@html", "innerHTML", "javascript:", "href"])
+    assert.ok(security("web.md").includes(s), s);
+  for (const s of ["WebView", "Linking.openURL"]) assert.ok(security("mobile.md").includes(s), s);
+});
+
+test("platform-specific component security lines live in the references, not in a SKILL.md body", () => {
+  for (const [name, text] of [
+    ["create", create],
+    ["optimise", optimiseDoc],
+  ])
+    for (const re of [/javascript:/, /\bWebView\b/, /Linking\.openURL/, /URL-bearing/, /pass-through props/])
+      assert.doesNotMatch(text, re, `${name} ${re}`);
+  assert.match(
+    smellsOf(),
+    /Component security[^.]*\(\.\.\/create\/references\/web\.md\)[^.]*\(\.\.\/create\/references\/mobile\.md\)/,
+  );
+});

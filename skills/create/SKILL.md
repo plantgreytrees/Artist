@@ -93,3 +93,4 @@ Otherwise run another round, up to 3 rounds. At the cap, list each unmet criteri
    node "${CLAUDE_PLUGIN_ROOT}/scripts/review-html.mjs" --rounds <rounds.json> --out <dir>
    ```
 3. Report the verdict, the review.html path, each NOT ISOLATED round with its `isolationReason`, the proposed tokens and inventory additions for `design-system`, and any unmet criteria.
+4. Read `html_sinks` and `dynamic_render` in the last round's `reuse.json`. Report every item (value, file and line) to the user as needing human review. A justification never clears one. These items do not block the loop and do not change the verdict. Never describe a component as secure because these lists are empty or short: they come from a text scan, which can miss a sink. Recommend the project's own linter as the lasting control (for example `react/no-danger`, `vue/no-v-html`).

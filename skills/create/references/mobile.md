@@ -15,6 +15,14 @@ Load this for mobile stacks. Reuse first: check the DESIGN.md Components, Layout
 - A variant-bearing or brand-overridden component reads its own keys (`theme.component.button.paddingX`) that alias semantic keys in the theme object, recorded in DESIGN.md's Component tokens table; never a literal.
 - Every animation uses the Motion tokens and respects reduced motion: `AccessibilityInfo.isReduceMotionEnabled`, or reanimated `useReducedMotion`.
 
+## Component security
+
+These cover the component only. App-level security (auth, secrets, storage, dependencies) is out of scope here.
+
+- No raw-HTML sink fed by a prop. A `WebView` never takes `source={{ html }}` or `injectedJavaScript` built from a prop, a fetched value or user input. Render native text and views. If a `WebView` must show such content, report the site for human review. On Expo web the web reference's lines apply too.
+- URL-bearing props are scheme-checked, because React Native does not do it. Before `Linking.openURL` or a `WebView` `source.uri` built from a prop or from data, allow only the schemes you expect (`https:`, and `mailto:` or `tel:` where meant).
+- Spread only typed pass-through props, never a data object. An API response or route parameters are never spread onto a component: pick the fields by name.
+
 ## Verification
 Native screens cannot be measured by `verify.mjs` directly. Choose one:
 
