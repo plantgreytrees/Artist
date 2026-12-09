@@ -166,10 +166,13 @@ const ratio = (conforming, items) => {
 };
 
 // Comments and string contents blanked (same length, newlines kept), so a sink named in prose or
-// in a literal is not reported. It errs towards reporting, never towards hiding:
+// in a literal is not reported. It is a heuristic that errs towards reporting:
 // - in .vue/.svelte/.html only <script> and <style> bodies are code; the rest is markup, where
 //   only a closed `<!-- -->` is blanked (attribute values can hold code, `//` and `/*` are text);
-// - a comment or template literal that never closes blanks nothing;
+// - a block comment that never closes blanks nothing;
+// - template text is blanked only within one line (backtick to the next backtick or `${` on that
+//   line) and no template state crosses a line, so a stray backtick never changes how a later
+//   line is read; the later lines of a multi-line template literal are therefore read as code;
 // - a quote opens a string only where a value can start and when it closes on the same line;
 //   `/*` opens a comment only when it does not follow a word character or `*` (a glob in text);
 //   `${…}` stays code;
@@ -223,8 +226,8 @@ function maskCode(text, path) {
   let depth = 0;
   // From just after a backtick or a `}` closing `${`: blank the literal text up to the next `${` or backtick.
   const template = (start) => {
-    for (let j = start; j < n; j++) {
-      if (text[j] === "\\") j++;
+    for (let j = start; j < n && text[j] !== "\n"; j++) {
+      if (text[j] === "\\" && text[j + 1] !== "\n") j++;
       else if (text[j] === "`") return quiet(start, j) + 1;
       else if (text[j] === "$" && text[j + 1] === "{") {
         open.push(depth++);
@@ -251,6 +254,11 @@ function maskCode(text, path) {
     } else {
       if (c === "{") depth++;
       else if (c === "}") depth--;
+      else if (c === "\n") {
+        // no template state crosses a line: an earlier line never changes how a later one is read
+        open.length = 0;
+        depth = 0;
+      }
       i++;
     }
   }
@@ -288,10 +296,12 @@ const ROUTE_FILES = /^(page|layout|template|loading|error|not-found|route|defaul
 // A whole PascalCase identifier: it has a lowercase letter and does not run on into `_` or `$`,
 // so `CARD_SIZES` and `VARIANTS` are not component names.
 const PASCAL = String.raw`(?=[A-Za-z0-9]*[a-z])[A-Z][A-Za-z0-9]*(?![\w$])`;
-// An exported function or class with a capitalised name, or a constant with a PascalCase name
-// (so `FAQ()` is a component and the constants `SIZES` and `API` are not).
+// An exported function or class with a capitalised name, a constant with a PascalCase name, or an
+// all-capitals constant whose value is a function or a component wrapper. So `FAQ()` and
+// `FAQ = () => …` are components and the constants `SIZES = [1, 2]` and `API = 3` are not.
+const FUNCTION_VALUE = String.raw`(?:async\s*)?(?:\(|[A-Za-z_$][\w$]*\s*=>|function\b|(?:React\.)?(?:memo|forwardRef|lazy)\s*\()`;
 const EXPORTED_COMPONENT = new RegExp(
-  String.raw`export\s+(?:default\s+)?(?:(?:function|class)\s+([A-Z][A-Za-z0-9]*)(?![\w$])|const\s+(${PASCAL}))`,
+  String.raw`export\s+(?:default\s+)?(?:(?:async\s+)?(?:function|class)\s+([A-Z][A-Za-z0-9]*)(?![\w$])|const\s+(${PASCAL})|const\s+([A-Z][A-Z0-9]*)(?![\w$])\s*(?::[^=\n]+)?=\s*${FUNCTION_VALUE})`,
   "g",
 );
 const EXPORTED_NAME = [
@@ -405,7 +415,8 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
     } else if (/(^|\/)components\//.test(p) && /\.[jt]sx?$|\.vue$|\.svelte$/.test(base)) {
       if (!compPaths.has(p)) addComponent(stem === "index" ? indexName(p, f.content) : stem, p, 1);
     } else if (/\.[jt]sx$/.test(base) && !ROUTE_FILES.test(base)) {
-      for (const m of f.content.matchAll(EXPORTED_COMPONENT)) addComponent(m[1] ?? m[2], p, lineOf(f.content, m.index));
+      for (const m of f.content.matchAll(EXPORTED_COMPONENT))
+        addComponent(m[1] ?? m[2] ?? m[3], p, lineOf(f.content, m.index));
     }
 
     if (!SCAN_EXT.test(p)) continue;
