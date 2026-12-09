@@ -395,7 +395,8 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
       for (const m of f.content.matchAll(re)) addComponent(m[1], p, lineOf(f.content, m.index));
     }
 
-    if (isTokenFile(tokFiles, p) || !SCAN_EXT.test(p)) continue;
+    if (!SCAN_EXT.test(p)) continue;
+    // The review lists are report-only, so a declared token file is scanned for them too.
     const masked = maskCode(f.content, p);
     for (const [list, patterns] of [
       [res.html_sinks, HTML_SINKS],
@@ -403,6 +404,7 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
     ])
       for (const h of reviewSites(masked, patterns))
         list.push({ value: h.value, file: p, line: lineOf(f.content, h.index) });
+    if (isTokenFile(tokFiles, p)) continue;
     const seen = new Set();
     const report = (list, hits, key) => {
       for (const h of hits) {

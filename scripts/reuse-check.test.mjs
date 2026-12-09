@@ -1170,9 +1170,9 @@ test("static imports, literal dynamic imports and a plain <component> are not dy
   for (const [path, content] of table) assert.deepEqual(dynOf(path, content), [], path);
 });
 
-test("the review lists skip token files, DESIGN.md, JSON and docs/design, and exist empty in every mode", () => {
+test("the review lists skip DESIGN.md, JSON and docs/design, and exist empty in every mode", () => {
   const sink = "el.innerHTML = x;\nconst m = import(p);\n";
-  for (const path of ["src/styles/tokens.css", "DESIGN.md", "data/x.json", "docs/design/snippet.ts", "notes.md"]) {
+  for (const path of ["DESIGN.md", "data/x.json", "docs/design/snippet.ts", "notes.md"]) {
     const r = review(path, path.endsWith(".json") ? "{}" : sink);
     assert.deepEqual([r.html_sinks, r.dynamic_render], [[], []], path);
   }
@@ -1325,4 +1325,21 @@ test("the :is shorthand without a value is a dynamic-render site", () => {
     ["<component v-bind:is", 2],
   ]);
   assert.deepEqual(dynOf("src/c.vue", '<template>\n  <component :island="x" />\n</template>\n'), []);
+});
+
+test("a declared token file is scanned for the review lists, and for nothing else", () => {
+  const sink = "el.innerHTML = x;\nconst m = import(p);\n";
+  const css = review("src/styles/tokens.css", sink);
+  assert.deepEqual(css.html_sinks, [{ value: ".innerHTML =", file: "src/styles/tokens.css", line: 1 }]);
+  assert.deepEqual(css.dynamic_render, [{ value: "import(", file: "src/styles/tokens.css", line: 2 }]);
+  const md = designMd.replace(
+    "- token files: src/styles/tokens.css",
+    "- token files: src/styles/tokens.css, src/theme.ts",
+  );
+  assert.notEqual(md, designMd);
+  const files = [{ path: "src/theme.ts", content: "export const c = '#123456';\nel.innerHTML = c;\n" }];
+  const r = checkReuse({ designMd: md, files });
+  assert.deepEqual(r.html_sinks, [{ value: ".innerHTML =", file: "src/theme.ts", line: 2 }]);
+  assert.deepEqual(r.raw_colours, []);
+  assert.equal(r.unjustified, 0);
 });
