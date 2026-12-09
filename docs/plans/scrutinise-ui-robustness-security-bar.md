@@ -6,7 +6,7 @@ parent: ui-robustness-security-bar
 children: []
 priority: P1
 classification: in-scope (fixes to merged units of docs/plans/ui-robustness-security-bar.md; decided ARCH-VERIFY-30, ARCH-PLUGIN-46)
-tracker_rows: [scrutinise-ui-robustness-security-bar#scrutinise-fixes, scrutinise-ui-robustness-security-bar#scrutinise-fixes-2, scrutinise-ui-robustness-security-bar#scrutinise-fixes-3, scrutinise-ui-robustness-security-bar#scrutinise-fixes-4, scrutinise-ui-robustness-security-bar#scrutinise-fixes-5, scrutinise-ui-robustness-security-bar#scrutinise-fixes-6, scrutinise-ui-robustness-security-bar#scrutinise-fixes-7, scrutinise-ui-robustness-security-bar#scrutinise-fixes-8]
+tracker_rows: [scrutinise-ui-robustness-security-bar#scrutinise-fixes, scrutinise-ui-robustness-security-bar#scrutinise-fixes-2, scrutinise-ui-robustness-security-bar#scrutinise-fixes-3, scrutinise-ui-robustness-security-bar#scrutinise-fixes-4, scrutinise-ui-robustness-security-bar#scrutinise-fixes-5, scrutinise-ui-robustness-security-bar#scrutinise-fixes-6, scrutinise-ui-robustness-security-bar#scrutinise-fixes-7, scrutinise-ui-robustness-security-bar#scrutinise-fixes-8, scrutinise-ui-robustness-security-bar#scrutinise-fixes-9]
 guards:
   blast_radius: done
   completeness_sweep: done
@@ -126,6 +126,19 @@ units:
       write: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs]
     arch: [ARCH-VERIFY-30, ARCH-VERIFY-05]
     tooling: { implementer: implementer, gates: [code-reviewer], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
+  - id: 9
+    scope_id: scrutinise-fixes-9
+    project: "."
+    depends_on: [scrutinise-fixes-8]
+    module: scripts/reuse-check.mjs (package.json as naming context in diff mode)
+    language: javascript (node ESM)
+    security: normal
+    scope:
+      read: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs, scripts/inventory.mjs]
+      docs: [docs/architecture/verify.rules.md]
+      write: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs]
+    arch: [ARCH-VERIFY-30, ARCH-VERIFY-05]
+    tooling: { implementer: implementer, gates: [code-reviewer], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
 ---
 
 # Scrutinise fixes: ui-robustness-security-bar
@@ -216,7 +229,18 @@ Round 8 (isolated scrutineer, range `937281f..3cf7e38`): 0 Critical, 1 Warning (
 - [ ] 8.1.1 **Architecture, Warning (ARCH-VERIFY-30 a, d; reopens `.craftsman/acceptance.md:210` and `:212`).** `scripts/reuse-check.mjs:326-333,431`: a lowercase, kebab-case or Nuxt path-prefixed `.vue` file is named by its stem while the inventory names it in PascalCase, so its move is reported as new, its clone gets no same-name `duplicates`, and a justification under the inventoried name does not clear it. Fix: the name is the file's own inventory entry (same name; else the same name ignoring case and separators, preferring one with a lowercase letter; else, in a `.vue` file, the entry whose name ends with the stem); the round 7 export reading is the fallback. accept: failing-first move, clone and justification tests for `src/components/pricing-card.vue` and Nuxt `components/pricing/Card.vue`; the `card.vue` pin now expects `Card`.
 - [ ] 8.1.2 Full suite. accept: `node --test scripts/*.test.mjs` exit 0; no new dependency; nothing added under `scripts/fixtures/reuse/`; both sha256 pins and the clean fixture counts unchanged.
 
+## Round 9 tasks
+
+Round 9 (isolated scrutineer, range `937281f..2289cab`): 0 Critical, 1 Warning (Correctness), 2 Suggestion, 0 Architecture, 1 criterion re-judged UNMET (`.craftsman/acceptance.md:256`, reopened). Round 8's task is merged (2289cab).
+
+### Unit 9: scrutinise-fixes-9
+
+- [ ] 9.1.1 **Correctness, Warning (ARCH-VERIFY-30 a, d; reopens `.craftsman/acceptance.md:256`).** `scripts/reuse-check.mjs:680-691`: diff mode scans only changed and untracked files, so an unchanged `package.json` is not among them, the inventory does not see a Nuxt app, and `components/pricing/Card.vue` is named `Card`. Fix: `checkReuse` takes a `context` list of files that only the inventory reads; the CLI fills it with the project's `package.json` files that are not already scanned. Context files are never scanned for findings. accept: failing-first `checkReuse` test with the `.vue` file and context only; a CLI test in a git repository whose `package.json` is committed and unchanged.
+- [ ] 9.1.2 Full suite. accept: `node --test scripts/*.test.mjs` exit 0; no new dependency; nothing added under `scripts/fixtures/reuse/`; both sha256 pins and the clean fixture counts unchanged.
+
 ## Follow-ups (not driven by this plan)
+
+- An `index.vue` file is named by its export or its parent directory (ARCH-VERIFY-30 b), not by its inventory entry, so `components/pricing/index.vue` is `pricing` here and `Pricing` in a Nuxt inventory. Aligning the two needs rule (b) reworded, which is `/architect`'s to decide.
 
 - `.svelte` components are not inventoried, so a `.svelte` file under `components/` is named by its stem.
 - Component names are read from unmasked text, so an `export function Button` inside a comment can name a file.
