@@ -1552,7 +1552,41 @@ test("a lowercase or kebab-case component file is named by the component it expo
     "TabBar",
   ]);
   assert.deepEqual(names("src/components/helpers.tsx", mkComp("Tooltip", ["a"])), ["helpers"]);
-  assert.deepEqual(names("src/components/card.vue", "<template><div /></template>\n"), ["card"]);
+  assert.deepEqual(names("src/components/card.vue", "<template><div /></template>\n"), ["Card"]);
+  assert.deepEqual(names("src/components/card.svelte", "<div />\n"), ["card"]);
+});
+
+test("a .vue component file is named by its inventory entry, for moves, clones and justifications", () => {
+  const sfc =
+    '<script setup lang="ts">\ndefineProps<{ title: string; price: string }>()\n</script>\n<template><div /></template>\n';
+  const cases = [
+    ["src/components/PricingCard.vue", [{ path: "src/components/pricing-card.vue", content: sfc }]],
+    [
+      "components/PricingCard.vue",
+      [
+        { path: "package.json", content: '{"dependencies":{"nuxt":"3"}}' },
+        { path: "components/pricing/Card.vue", content: sfc },
+      ],
+    ],
+  ];
+  for (const [rowPath, files] of cases) {
+    const md = withComponents("| name | path | use |", [`| PricingCard | ${rowPath} | pricing |`]);
+    const file = files.at(-1).path;
+    const moved = checkReuse({ designMd: md, files, exists: () => false });
+    assert.deepEqual(moved.new_components, [], file);
+    const cloned = checkReuse({ designMd: md, files, exists: () => true });
+    assert.deepEqual(
+      cloned.new_components.map((x) => [x.name, x.file, x.duplicates, x.justified]),
+      [["PricingCard", file, ["PricingCard"], false]],
+    );
+    const justified = checkReuse({
+      designMd: md,
+      files,
+      exists: () => true,
+      justifications: { PricingCard: "x" },
+    });
+    assert.equal(justified.new_components[0].justified, true, file);
+  }
 });
 
 test("a parenthesised value is a function only when an arrow follows it", () => {

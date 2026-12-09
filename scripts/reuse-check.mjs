@@ -394,6 +394,37 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
   const offSeen = new Set();
   let animatedConforming = 0;
 
+  // The scanned code as buildInventory reads it (props, variants); built once, only when needed.
+  let inventoried = null;
+  const current = () => {
+    if (inventoried) return inventoried;
+    const code = files
+      .filter(
+        // package.json lets buildInventory spot Nuxt apps and give .vue files their Nuxt names
+        (f) =>
+          (/\.([jt]sx?|vue)$/.test(f.path) || /(^|[\\/])package\.json$/.test(f.path)) &&
+          !isTokenFile(tokFiles, f.path) &&
+          !isDesignDoc(f.path.replace(/\\/g, "/")),
+      )
+      .map((f) => ({ path: f.path.replace(/\\/g, "/"), content: f.content }));
+    return (inventoried = buildInventory(code, { designMd }).components);
+  };
+  // A file's own inventory entry, the one source for its component name and props: the same
+  // name; else the same name ignoring case and separators (`pricing-card.tsx` is `PricingCard`),
+  // where one with a lowercase letter is the component (`Plan`) and not a constant beside it
+  // (`PLAN`); else in a .vue file a path-prefixed name (Nuxt: `pricing/Card.vue` is
+  // `PricingCard`). Never another component of the same file.
+  const ownEntry = (name, file) => {
+    const found = current().filter((c) => c.path === file);
+    const alike = found.filter((c) => plainName(c.name) === plainName(name));
+    return (
+      found.find((c) => c.name === name) ??
+      alike.find((c) => /[a-z]/.test(c.name)) ??
+      alike[0] ??
+      (/\.vue$/i.test(file) ? found.find((c) => plainName(c.name).endsWith(plainName(name))) : undefined)
+    );
+  };
+
   for (const f of files) {
     const p = f.path.replace(/\\/g, "/");
     const base = basename(p);
@@ -428,7 +459,13 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
     if (isLayout) {
       if (!layoutPaths.has(p)) res.new_layouts.push(justify({ name: p, file: p, line: 1 }, justifications));
     } else if (/(^|\/)components\//.test(p) && /\.[jt]sx?$|\.vue$|\.svelte$/.test(base)) {
-      if (!compPaths.has(p)) addComponent(stem === "index" ? indexName(p, f.content) : stemName(stem, f.content), p, 1);
+      // Named as the inventory names it; a file the inventory has no entry for is named by a
+      // matching export, else by its stem.
+      if (!compPaths.has(p)) {
+        const name =
+          stem === "index" ? indexName(p, f.content) : (ownEntry(stem, p)?.name ?? stemName(stem, f.content));
+        addComponent(name, p, 1);
+      }
     } else if (/\.[jt]sx$/.test(base) && !ROUTE_FILES.test(base)) {
       for (const m of f.content.matchAll(EXPORTED_COMPONENT))
         addComponent(m[1] ?? m[2] ?? m[3], p, lineOf(f.content, m.index));
@@ -475,40 +512,12 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
         }
     }
   }
-  // The scanned code as buildInventory reads it (props, variants); built once, only when needed.
-  let inventoried = null;
-  const current = () => {
-    if (inventoried) return inventoried;
-    const code = files
-      .filter(
-        // package.json lets buildInventory spot Nuxt apps and give .vue files their Nuxt names
-        (f) =>
-          (/\.([jt]sx?|vue)$/.test(f.path) || /(^|[\\/])package\.json$/.test(f.path)) &&
-          !isTokenFile(tokFiles, f.path) &&
-          !isDesignDoc(f.path.replace(/\\/g, "/")),
-      )
-      .map((f) => ({ path: f.path.replace(/\\/g, "/"), content: f.content }));
-    return (inventoried = buildInventory(code, { designMd }).components);
-  };
   // Each new component names the Components-table rows it duplicates; a row without a `props`
   // cell can only match by name (ARCH-VERIFY-30 d).
   const rows = components.map((r) => ({ name: r.name, path: r.path, props: meaningful(rowProps(r.props)) }));
   for (const item of res.new_components) {
-    const found = current().filter((c) => c.path === item.file);
-    // Its own inventory entry: the same name, else the same name ignoring case and separators
-    // (`pricing-card.tsx` exports `PricingCard`), else in a .vue file a path-prefixed name
-    // (Nuxt: `pricing/Card.vue` is `PricingCard`). With none it matches by name only, never by
-    // the props of another component in the file.
-    const plain = plainName;
-    const stem = plain(item.name);
-    // Of several names equal but for case, one with a lowercase letter is the component
-    // (`Plan`), not a constant beside it (`PLAN`).
-    const alike = found.filter((c) => plain(c.name) === stem);
-    const own =
-      found.find((c) => c.name === item.name) ??
-      alike.find((c) => /[a-z]/.test(c.name)) ??
-      alike[0] ??
-      (/\.vue$/i.test(item.file) ? found.find((c) => plain(c.name).endsWith(stem)) : undefined);
+    // With no entry of its own it matches by name only, never by another component's props.
+    const own = ownEntry(item.name, item.file);
     const self = { name: item.name, path: item.file, props: meaningful(own ? propSet(own) : []) };
     const dups = [...new Set(rows.filter((r) => nearDuplicate(self, r)).map((r) => r.name))].sort(cmpStr);
     if (dups.length) item.duplicates = dups;
