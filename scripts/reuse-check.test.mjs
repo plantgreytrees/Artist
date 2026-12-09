@@ -1343,3 +1343,70 @@ test("a declared token file is scanned for the review lists, and for nothing els
   assert.deepEqual(r.raw_colours, []);
   assert.equal(r.unjustified, 0);
 });
+
+// ---- scrutinise round 2 ----
+test("a quoted span that holds markup is never blanked, wherever the quote sits", () => {
+  const SINK = [["dangerouslySetInnerHTML", 1]];
+  const lines = [
+    'return <p>Status: "<span dangerouslySetInnerHTML={{ __html: s }} />"</p>;\n',
+    '      "Hello, <b dangerouslySetInnerHTML={{ __html: name }} />!" she said.\n',
+    "<p>Born in '84, <span dangerouslySetInnerHTML={{__html: bio}} /> and that's that</p>\n",
+    "<p>Tip: 'tis the season <i dangerouslySetInnerHTML={{__html: h}} /> isn't it</p>\n",
+    '<p>(see "<b dangerouslySetInnerHTML={{__html: h}} />")</p>\n',
+    '<p>Tip: "a <b className="x" dangerouslySetInnerHTML={{__html: h}} /> b"</p>\n',
+  ];
+  for (const src of lines) assert.deepEqual(sinksOf("src/q.tsx", src), SINK, src);
+  // strings without markup are still masked, and so is a sink named in a plain string
+  assert.deepEqual(sinksOf("src/r.tsx", "const label = cond ? \"dangerouslySetInnerHTML\" : 'v-html';\n"), []);
+  assert.deepEqual(sinksOf("src/s.ts", "log('set el.innerHTML = x here');\n"), []);
+});
+
+test("a lone backtick in JSX text never hides what follows it", () => {
+  const key = "export const K = () => <p>Press <kbd>`</kbd></p>;\n";
+  assert.deepEqual(
+    sinksOf(
+      "src/d.tsx",
+      key + "export function A({h}) { return <div dangerouslySetInnerHTML={{__html: h}} />; }\nconst s = `x`;\n",
+    ),
+    [["dangerouslySetInnerHTML", 2]],
+  );
+  const e = review("src/e.tsx", key + "el.innerHTML = h;\nconst m = import(p);\nconst s = `x`;\n");
+  assert.deepEqual(
+    e.html_sinks.map((x) => [x.value, x.line]),
+    [[".innerHTML =", 2]],
+  );
+  assert.deepEqual(
+    e.dynamic_render.map((x) => [x.value, x.line]),
+    [["import(", 3]],
+  );
+  // a template literal without markup is still masked, across lines and around ${}
+  assert.deepEqual(sinksOf("src/t.ts", "const t = `set el.innerHTML = ${x}\n  then v-html`;\n"), []);
+  assert.deepEqual(dynOf("src/u.ts", "const m = import(`./a`);\nconst t = `import(x)`;\n"), []);
+});
+
+test("outside components/, an all-capitals constant is not a new component", () => {
+  const src = "export const SIZES = [1, 2];\nexport const API = 3;\nexport function Thing() { return null; }\n";
+  const r = checkReuse({
+    designMd,
+    files: [{ path: "src/widgets/Thing.tsx", content: src }],
+    justifications: { Thing: "new" },
+  });
+  assert.deepEqual(
+    r.new_components.map((x) => x.name),
+    ["Thing"],
+  );
+  assert.equal(r.unjustified, 0);
+  const caps = checkReuse({
+    designMd,
+    files: [
+      {
+        path: "src/widgets/Faq.tsx",
+        content: "export function FAQ() { return null; }\nexport class CTA {}\nexport const Row = () => null;\n",
+      },
+    ],
+  });
+  assert.deepEqual(
+    caps.new_components.map((x) => x.name),
+    ["FAQ", "CTA", "Row"],
+  );
+});

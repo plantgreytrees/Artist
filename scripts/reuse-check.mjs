@@ -172,7 +172,10 @@ const ratio = (conforming, items) => {
 // - a comment or template literal that never closes blanks nothing;
 // - a quote opens a string only where a value can start and when it closes on the same line;
 //   `/*` opens a comment only when it does not follow a word character or `*` (a glob in text);
-//   `${…}` stays code.
+//   `${…}` stays code;
+// - in .jsx/.tsx/.js a quoted span or template chunk that holds markup (`<tag`, `</`, `/>`) is never blanked: in
+//   JSX text a quote or backtick is prose, and what sits between two of them can be a real sink.
+const MARKUP = /<\/?[A-Za-z]|\/>/;
 const VALUE_KEYWORDS = new Set(
   "return case typeof in of else throw new void delete await yield import from export default extends as instanceof do".split(
     " ",
@@ -187,6 +190,9 @@ function maskCode(text, path) {
   };
   const blocks = [];
   const markupFile = /\.(vue|svelte|html)$/i.test(path);
+  // Only a file that can hold JSX has prose between tags, so only there does markup in a span keep it.
+  const jsx = /\.(jsx|tsx|js)$/i.test(path);
+  const holdsMarkup = (from, to) => jsx && MARKUP.test(text.slice(from, to));
   if (markupFile)
     for (const m of text.matchAll(/<(script|style)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi)) {
       const start = m.index + m[0].indexOf(">") + 1;
@@ -211,16 +217,18 @@ function maskCode(text, path) {
     while (s > 0 && /[\w$]/.test(text[s - 1])) s--;
     return VALUE_KEYWORDS.has(text.slice(s, j + 1));
   };
+  // Blank a template chunk unless it holds markup; either way the scan resumes at `to`.
+  const quiet = (from, to) => (holdsMarkup(from, to) ? to : blank(from, to));
   const open = []; // brace depth at each unclosed `${`
   let depth = 0;
   // From just after a backtick or a `}` closing `${`: blank the literal text up to the next `${` or backtick.
   const template = (start) => {
     for (let j = start; j < n; j++) {
       if (text[j] === "\\") j++;
-      else if (text[j] === "`") return blank(start, j) + 1;
+      else if (text[j] === "`") return quiet(start, j) + 1;
       else if (text[j] === "$" && text[j + 1] === "{") {
         open.push(depth++);
-        return blank(start, j) + 2;
+        return quiet(start, j) + 2;
       }
     }
     return start;
@@ -235,7 +243,7 @@ function maskCode(text, path) {
     else if ((c === '"' || c === "'") && operand(i)) {
       let j = i + 1;
       while (j < n && text[j] !== c && text[j] !== "\n") j += text[j] === "\\" ? 2 : 1;
-      i = text[j] === c ? blank(i + 1, j) + 1 : i + 1;
+      i = text[j] === c && !holdsMarkup(i + 1, j) ? blank(i + 1, j) + 1 : i + 1;
     } else if (c === "`") i = template(i + 1);
     else if (c === "}" && open.length && open[open.length - 1] === depth - 1) {
       depth = open.pop();
@@ -280,6 +288,12 @@ const ROUTE_FILES = /^(page|layout|template|loading|error|not-found|route|defaul
 // A whole PascalCase identifier: it has a lowercase letter and does not run on into `_` or `$`,
 // so `CARD_SIZES` and `VARIANTS` are not component names.
 const PASCAL = String.raw`(?=[A-Za-z0-9]*[a-z])[A-Z][A-Za-z0-9]*(?![\w$])`;
+// An exported function or class with a capitalised name, or a constant with a PascalCase name
+// (so `FAQ()` is a component and the constants `SIZES` and `API` are not).
+const EXPORTED_COMPONENT = new RegExp(
+  String.raw`export\s+(?:default\s+)?(?:(?:function|class)\s+([A-Z][A-Za-z0-9]*)(?![\w$])|const\s+(${PASCAL}))`,
+  "g",
+);
 const EXPORTED_NAME = [
   new RegExp(String.raw`export\s+(?:default\s+)?(?:async\s+)?(?:function|const|class)\s+(${PASCAL})`, "g"),
   new RegExp(String.raw`export\s+default\s+(${PASCAL})\s*;?\s*$`, "gm"),
@@ -391,8 +405,7 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
     } else if (/(^|\/)components\//.test(p) && /\.[jt]sx?$|\.vue$|\.svelte$/.test(base)) {
       if (!compPaths.has(p)) addComponent(stem === "index" ? indexName(p, f.content) : stem, p, 1);
     } else if (/\.[jt]sx$/.test(base) && !ROUTE_FILES.test(base)) {
-      const re = /export\s+(?:default\s+)?(?:function|const|class)\s+([A-Z][A-Za-z0-9]*)(?![\w$])/g;
-      for (const m of f.content.matchAll(re)) addComponent(m[1], p, lineOf(f.content, m.index));
+      for (const m of f.content.matchAll(EXPORTED_COMPONENT)) addComponent(m[1] ?? m[2], p, lineOf(f.content, m.index));
     }
 
     if (!SCAN_EXT.test(p)) continue;
