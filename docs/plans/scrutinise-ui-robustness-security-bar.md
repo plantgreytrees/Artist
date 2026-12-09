@@ -6,7 +6,7 @@ parent: ui-robustness-security-bar
 children: []
 priority: P1
 classification: in-scope (fixes to merged units of docs/plans/ui-robustness-security-bar.md; decided ARCH-VERIFY-30, ARCH-PLUGIN-46)
-tracker_rows: [scrutinise-ui-robustness-security-bar#scrutinise-fixes, scrutinise-ui-robustness-security-bar#scrutinise-fixes-2]
+tracker_rows: [scrutinise-ui-robustness-security-bar#scrutinise-fixes, scrutinise-ui-robustness-security-bar#scrutinise-fixes-2, scrutinise-ui-robustness-security-bar#scrutinise-fixes-3]
 guards:
   blast_radius: done
   completeness_sweep: done
@@ -48,6 +48,19 @@ units:
       write: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs]
     arch: [ARCH-VERIFY-30, ARCH-VERIFY-05]
     tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
+  - id: 3
+    scope_id: scrutinise-fixes-3
+    project: "."
+    depends_on: [scrutinise-fixes-2]
+    module: scripts/reuse-check.mjs (single-line template masking, exported-component pattern)
+    language: javascript (node ESM)
+    security: high
+    scope:
+      read: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs]
+      docs: [docs/architecture/verify.rules.md]
+      write: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs]
+    arch: [ARCH-VERIFY-30, ARCH-VERIFY-05]
+    tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
 ---
 
 # Scrutinise fixes: ui-robustness-security-bar
@@ -77,7 +90,21 @@ Round 2 (isolated scrutineer, range `937281f..7662ada`): 0 Critical, 4 Warning (
 - [ ] 2.1.3 **Test-coverage, Warning.** `scripts/reuse-check.test.mjs:1239`: the JSX-text test covers only quotes after a word. Covered by the tests of 2.1.1.
 - [ ] 2.1.4 Full suite. accept: `node --test scripts/*.test.mjs` exit 0; no new dependency; nothing added under `scripts/fixtures/reuse/`; both sha256 pins and the clean fixture counts unchanged.
 
+## Round 3 tasks
+
+Round 3 (isolated scrutineer, range `937281f..b704b39`): 0 Critical, 2 Warning (both Correctness), 4 Suggestion, 0 Architecture, 1 criterion re-judged UNMET (`.craftsman/acceptance.md:243`, reopened). Round 2's tasks are merged (b704b39). Both Warnings were introduced by round 2 and were reproduced.
+
+**Design decision for the masker (round 3).** Rounds 1 and 2 patched one input at a time and each patch left a neighbour. The cause is state carried across lines: one stray backtick changes how every later template literal is paired. From round 3, template text is blanked only within one line (from a backtick to the next backtick or `${` on the same line). Nothing on an earlier line can change what a later line reports. The cost is accepted: a sink named in the later lines of a multi-line template literal is listed. That is the direction the scan is meant to err, and such text is most often a real template (Vue, Lit) whose sink a person should read.
+
+### Unit 3: scrutinise-fixes-3
+
+- [ ] 3.1.1 **Correctness, Warning (ARCH-VERIFY-30 e, f; reopens `.craftsman/acceptance.md:243`).** `scripts/reuse-check.mjs:221-235,246`: after a lone backtick in JSX text, later template literals are paired inside-out and the code between two of them is blanked (`el.innerHTML = h;` or `import(path)` on a line between two template literals gives an empty list). Fix: template text is blanked only within one line. accept: failing-first tests for both reported inputs and for a markup string that holds a backtick; single-line template negatives still pass.
+- [ ] 3.1.2 **Correctness, Warning (ARCH-VERIFY-30 a; a regression of round 2).** `scripts/reuse-check.mjs:291-294`: `export const FAQ = () => null` outside `components/` is no longer a new component. Fix: an all-capitals constant counts when its initialiser is a function or a component wrapper (`memo`, `forwardRef`, `lazy`); `export async function` is matched too. accept: failing-first test; `SIZES = [1, 2]` and `API = 3` stay uncounted.
+- [ ] 3.1.3 Full suite. accept: `node --test scripts/*.test.mjs` exit 0; no new dependency; nothing added under `scripts/fixtures/reuse/`; both sha256 pins and the clean fixture counts unchanged.
+
 ## Follow-ups (not driven by this plan)
+
+- The markup rule covers `.jsx`, `.tsx` and `.js` only, so a single-line Vue inline template string in a `.ts` file is masked. An existing test pins that a markup template string in `.ts` is not listed.
 
 - `//` in JSX text that does not follow `:` blanks the rest of its line (`Path: //server/share <b dangerouslySetInnerHTML… />`). Not changed: a `//` line that holds markup is most often commented-out JSX, which must stay unreported.
 - `<component v-bind="{ is: kind }" />` is not listed in `dynamic_render`. Outside the literal scope of ARCH-VERIFY-30 (f).
