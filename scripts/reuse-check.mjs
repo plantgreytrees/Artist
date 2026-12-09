@@ -335,7 +335,17 @@ function stemName(stem, content) {
 // `exists(path)` says whether a Components-table path is still on disk (the CLI passes the real
 // check). Without it, --all reads existence from the scanned files and diff mode assumes every
 // inventoried path exists, so a same-name file is reported, never silently taken for a move.
-export function checkReuse({ designMd, files, justifications = {}, all = false, inventory = null, exists = null }) {
+// `context` files are read by the inventory only (a package.json that makes the app a Nuxt app);
+// they are never scanned, so they add no finding.
+export function checkReuse({
+  designMd,
+  files,
+  justifications = {},
+  all = false,
+  inventory = null,
+  exists = null,
+  context = [],
+}) {
   if (formatOf(designMd) !== 2) throw new Error("DESIGN.md is not format 2; rerun design-system init");
   const tokFiles = tokenFilesOf(designMd);
   const scale = scales(designMd);
@@ -398,7 +408,7 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
   let inventoried = null;
   const current = () => {
     if (inventoried) return inventoried;
-    const code = files
+    const code = [...files, ...context]
       .filter(
         // package.json lets buildInventory spot Nuxt apps and give .vue files their Nuxt names
         (f) =>
@@ -711,7 +721,27 @@ function main() {
     }
   }
   const exists = (p) => existsSync(join(a.project, p));
-  const result = checkReuse({ designMd, files, justifications, all: !!a.all, inventory, exists });
+  // A diff rarely holds package.json, yet it is what makes a .vue file a Nuxt component. The
+  // package.json files above each scanned .vue file are passed as context, unscanned.
+  const scanned = new Set(files.map((f) => f.path.replace(/\\/g, "/")));
+  const pkgPaths = new Set();
+  for (const q of scanned) {
+    if (!/\.vue$/i.test(q)) continue;
+    for (let dir = dirname(q); ; dir = dirname(dir)) {
+      pkgPaths.add(dir === "." ? "package.json" : `${dir}/package.json`);
+      if (dir === "." || dir === "/" || dir === dirname(dir)) break;
+    }
+  }
+  const context = [];
+  for (const q of pkgPaths) {
+    if (scanned.has(q) || !existsSync(join(a.project, q))) continue;
+    try {
+      context.push({ path: q, content: readFileSync(join(a.project, q), "utf8") });
+    } catch {
+      // unreadable context changes no finding: the component keeps its plain-Vue name
+    }
+  }
+  const result = checkReuse({ designMd, files, justifications, all: !!a.all, inventory, exists, context });
   mkdirSync(runDir, { recursive: true });
   writeFileSync(join(runDir, "reuse.json"), JSON.stringify(result, null, 2) + "\n");
   return result.unjustified ? 1 : 0;
