@@ -318,6 +318,20 @@ function indexName(p, content) {
   return dir && dir !== "." ? dir : "index";
 }
 
+const plainName = (s) => s.toLowerCase().replace(/[-_.]/g, "");
+// A component file is named by the component it exports when the two differ only by case or
+// separators (`ui/button.tsx` exports `Button`, `pricing-card.tsx` exports `PricingCard`), so a
+// move, a clone and a justification are all judged by the inventoried name. With no such export
+// the file keeps its stem.
+function stemName(stem, content) {
+  const names = [];
+  for (const re of EXPORTED_NAME) for (const m of content.matchAll(re)) names.push(m[1]);
+  for (const m of content.matchAll(EXPORTED_COMPONENT)) names.push(m[1] ?? m[2] ?? m[3]);
+  const alike = names.filter((n) => plainName(n) === plainName(stem));
+  if (alike.includes(stem)) return stem;
+  return alike.find((n) => /[a-z]/.test(n)) ?? alike[0] ?? stem;
+}
+
 // `exists(path)` says whether a Components-table path is still on disk (the CLI passes the real
 // check). Without it, --all reads existence from the scanned files and diff mode assumes every
 // inventoried path exists, so a same-name file is reported, never silently taken for a move.
@@ -414,7 +428,7 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
     if (isLayout) {
       if (!layoutPaths.has(p)) res.new_layouts.push(justify({ name: p, file: p, line: 1 }, justifications));
     } else if (/(^|\/)components\//.test(p) && /\.[jt]sx?$|\.vue$|\.svelte$/.test(base)) {
-      if (!compPaths.has(p)) addComponent(stem === "index" ? indexName(p, f.content) : stem, p, 1);
+      if (!compPaths.has(p)) addComponent(stem === "index" ? indexName(p, f.content) : stemName(stem, f.content), p, 1);
     } else if (/\.[jt]sx$/.test(base) && !ROUTE_FILES.test(base)) {
       for (const m of f.content.matchAll(EXPORTED_COMPONENT))
         addComponent(m[1] ?? m[2] ?? m[3], p, lineOf(f.content, m.index));
@@ -485,7 +499,7 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
     // (`pricing-card.tsx` exports `PricingCard`), else in a .vue file a path-prefixed name
     // (Nuxt: `pricing/Card.vue` is `PricingCard`). With none it matches by name only, never by
     // the props of another component in the file.
-    const plain = (s) => s.toLowerCase().replace(/[-_.]/g, "");
+    const plain = plainName;
     const stem = plain(item.name);
     // Of several names equal but for case, one with a lowercase letter is the component
     // (`Plan`), not a constant beside it (`PLAN`).

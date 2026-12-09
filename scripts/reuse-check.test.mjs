@@ -1516,13 +1516,43 @@ test("a constant beside the component never stands in for it when props are comp
   assert.deepEqual(truncated.duplicates, ["PlanCard", "PriceCard"]);
   const capitals = dupOf(propsMd, path, "export const PLAN = { a: 1 };\n" + plan);
   assert.deepEqual(capitals.duplicates, ["PlanCard", "PriceCard"]);
-  // the entry whose name is the stem is taken, not the first of the file
+  // a pin, not a regression case: the entry whose name is the stem is taken, not the first of
+  // the file; the file is named `Button`, so the inventoried `Button` matches by name too
   const beside = dupOf(
     propsMd,
     "src/components/ui/button.tsx",
     mkComp("AaIconButton", ["icon", "size"]) + mkComp("IconButton", ["icon", "size"]) + mkComp("Button", props),
   );
-  assert.deepEqual(beside.duplicates, ["PlanCard", "PriceCard"]);
+  assert.equal(beside.name, "Button");
+  assert.deepEqual(beside.duplicates, ["Button", "PlanCard", "PriceCard"]);
+});
+
+test("a lowercase or kebab-case component file is named by the component it exports", () => {
+  const path = "src/components/ui/button.tsx";
+  const file = { path, content: mkComp("Button", ["size"]) };
+  // a move: the inventoried path is gone
+  const moved = checkReuse({ designMd, files: [file], exists: () => false });
+  assert.deepEqual(moved.new_components, []);
+  assert.equal(moved.unjustified, 0);
+  // a clone: the inventoried file is still there, and the table has no props column
+  const cloned = checkReuse({ designMd, files: [file], exists: () => true });
+  assert.deepEqual(
+    cloned.new_components.map((x) => [x.name, x.duplicates, x.justified]),
+    [["Button", ["Button"], false]],
+  );
+  // the component's name is the justification key
+  const justified = checkReuse({ designMd, files: [file], exists: () => true, justifications: { Button: "x" } });
+  assert.equal(justified.new_components[0].justified, true);
+  assert.equal(justified.unjustified, 0);
+  // separators are ignored, the component is preferred to a constant, other exports are not taken
+  const names = (p, content) => comps([[p, content]]).map((x) => x.name);
+  assert.deepEqual(names("src/components/pricing-card.tsx", mkComp("PricingCard", ["a"])), ["PricingCard"]);
+  assert.deepEqual(names("src/components/faq.tsx", "export const FAQ = [1];\n" + mkComp("Faq", ["a"])), ["Faq"]);
+  assert.deepEqual(names("src/components/tab_bar.jsx", "const TabBar = () => null;\nexport default TabBar;\n"), [
+    "TabBar",
+  ]);
+  assert.deepEqual(names("src/components/helpers.tsx", mkComp("Tooltip", ["a"])), ["helpers"]);
+  assert.deepEqual(names("src/components/card.vue", "<template><div /></template>\n"), ["card"]);
 });
 
 test("a parenthesised value is a function only when an arrow follows it", () => {
