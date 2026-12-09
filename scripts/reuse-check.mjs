@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Deterministic reuse check: DESIGN.md + changed files + justifications -> reuse.json
 import { readFileSync, writeFileSync, mkdirSync, existsSync, realpathSync } from "node:fs";
-import { join, basename, resolve } from "node:path";
+import { join, basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { buildInventory, capOf, formatOf, listProjectFiles } from "./inventory.mjs";
@@ -63,7 +63,6 @@ const num = (x) => Number(x);
 const toMs = (n, unit) => Math.round((unit === "s" ? num(n) * 1000 : num(n)) * 1000) / 1000;
 const toPx = (n, unit) => (unit === "rem" ? num(n) * 16 : num(n));
 const normBezier = (s) => s.toLowerCase().replace(/[\s_]+/g, "");
-
 
 const SPACING_PROP = String.raw`(?:padding|margin|gap|row-gap|column-gap|rowGap|columnGap)(?:-?(?:Top|Right|Bottom|Left|top|right|bottom|left|block|inline)(?:-?(?:start|end|Start|End))?)?`;
 const CSS_SPACING = new RegExp(String.raw`(?<![\w-])${SPACING_PROP}\s*:\s*([^;}\n]*)`, "g");
@@ -151,12 +150,28 @@ const ratio = (conforming, items) => {
 
 const ROUTE_FILES = /^(page|layout|template|loading|error|not-found|route|default|_layout|_app|_document|index)\./;
 
-export function checkReuse({ designMd, files, justifications = {}, all = false, inventory = null }) {
+// The first identifier an index file declares and exports; re-exports (`export … from`) name nothing.
+const EXPORTED_NAME = [
+  /export\s+(?:default\s+)?(?:async\s+)?(?:function|const|class)\s+([A-Z][A-Za-z0-9]*)/g,
+  /export\s+default\s+([A-Z][A-Za-z0-9]*)\s*;?\s*$/gm,
+  /export\s*\{\s*([A-Z][A-Za-z0-9]*)\b[^}]*\}(?!\s*from\b)/g,
+];
+function indexName(p, content) {
+  let first = null;
+  for (const re of EXPORTED_NAME) for (const m of content.matchAll(re)) if (!first || m.index < first.index) first = m;
+  if (first) return first[1];
+  const dir = basename(dirname(p));
+  return dir && dir !== "." ? dir : "index";
+}
+
+// `exists(path)` says whether a Components-table path is still on disk (the CLI passes the real
+// check). Without it, --all reads existence from the scanned files and diff mode assumes every
+// inventoried path exists, so a same-name file is reported, never silently taken for a move.
+export function checkReuse({ designMd, files, justifications = {}, all = false, inventory = null, exists = null }) {
   if (formatOf(designMd) !== 2) throw new Error("DESIGN.md is not format 2; rerun design-system init");
   const tokFiles = tokenFilesOf(designMd);
   const scale = scales(designMd);
   const components = tableOf(designMd, "Components");
-  const compNames = new Set(components.map((r) => r.name));
   const compPaths = new Set(components.map((r) => r.path));
   const layoutPaths = new Set(tableOf(designMd, "Layouts").map((r) => r.path));
   const pkgs = new Map(tableOf(designMd, "Packages").map((r) => [r.package ?? r.name, r.capability || ""]));
@@ -178,6 +193,21 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
   }
   const seenComp = new Set();
   const byPath = new Map(files.map((f) => [f.path.replace(/\\/g, "/"), f.content]));
+  const onDisk = exists ?? (all ? (q) => byPath.has(q) : () => true);
+  // New unless this file is the inventoried one; a name inventoried at another path is a clone
+  // while that path still exists and a move once it is gone (ARCH-VERIFY-30 a).
+  const isNew = (name, p) => {
+    const rows = components.filter((r) => r.name === name);
+    if (!rows.length) return true;
+    if (rows.some((r) => r.path === p)) return false;
+    return rows.some((r) => r.path && onDisk(r.path));
+  };
+  const addComponent = (name, p, line) => {
+    const id = name + "\0" + p;
+    if (seenComp.has(id) || !isNew(name, p)) return;
+    seenComp.add(id);
+    res.new_components.push(justify({ name, file: p, line }, justifications));
+  };
   const tokenTexts = all ? tokenFilePaths(tokFiles, [...byPath.keys()]).map((p) => byPath.get(p)) : [];
   const tctx = { tokens: all ? bindTokens(designMd) : [], spacingPx: spacingBaseOf(tokenTexts) };
   const varCat = new Map(tctx.tokens.map((t) => [t.variable, t.category]));
@@ -227,17 +257,10 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
     if (isLayout) {
       if (!layoutPaths.has(p)) res.new_layouts.push(justify({ name: p, file: p, line: 1 }, justifications));
     } else if (/(^|\/)components\//.test(p) && /\.[jt]sx?$|\.vue$|\.svelte$/.test(base)) {
-      if (!compNames.has(stem) && !compPaths.has(p) && !seenComp.has(stem)) {
-        seenComp.add(stem);
-        res.new_components.push(justify({ name: stem, file: p, line: 1 }, justifications));
-      }
+      if (!compPaths.has(p)) addComponent(stem === "index" ? indexName(p, f.content) : stem, p, 1);
     } else if (/\.[jt]sx$/.test(base) && !ROUTE_FILES.test(base)) {
       const re = /export\s+(?:default\s+)?(?:function|const|class)\s+([A-Z][A-Za-z0-9]*)/g;
-      for (const m of f.content.matchAll(re)) {
-        if (compNames.has(m[1]) || seenComp.has(m[1])) continue;
-        seenComp.add(m[1]);
-        res.new_components.push(justify({ name: m[1], file: p, line: lineOf(f.content, m.index) }, justifications));
-      }
+      for (const m of f.content.matchAll(re)) addComponent(m[1], p, lineOf(f.content, m.index));
     }
 
     if (isTokenFile(tokFiles, p) || !SCAN_EXT.test(p)) continue;
@@ -478,7 +501,8 @@ function main() {
       throw new Error(`bad JSON in ${invPath}: ${e.message}`);
     }
   }
-  const result = checkReuse({ designMd, files, justifications, all: !!a.all, inventory });
+  const exists = (p) => existsSync(join(a.project, p));
+  const result = checkReuse({ designMd, files, justifications, all: !!a.all, inventory, exists });
   mkdirSync(runDir, { recursive: true });
   writeFileSync(join(runDir, "reuse.json"), JSON.stringify(result, null, 2) + "\n");
   return result.unjustified ? 1 : 0;
