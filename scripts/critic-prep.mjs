@@ -125,21 +125,28 @@ export function stageRubric(project, { suffix, beforeRename } = {}) {
   // only bounded: wx plus an unguessable name mean a swapped directory cannot make the write follow a planted
   // entry, and the re-check refuses a swap that happened after the write.
   const tmp = join(dir, `.rubric.md.${process.pid}.${suffix ?? randomBytes(6).toString("hex")}.tmp`);
+  // Clean up only what this run wrote, and only while `dir` is still the directory it wrote into: after a swap,
+  // `tmp` resolves through the new link, so removing it would act on a file outside the project.
+  let written = false;
+  let swapped = false;
   try {
     writeFileSync(tmp, source, { flag: "wx", mode: 0o644 });
+    written = true;
     if (beforeRename) beforeRename(dir, tmp);
     // The directory may have been swapped for a link since the first look: check again before the rename.
     const after = lstatOrNull(dir);
     if (!after || after.isSymbolicLink() || !after.isDirectory()) {
+      swapped = true;
       throw new ToolError(`${dir} is no longer a plain directory; refusing to stage`);
     }
     if (!within(realpathSync(dir), realProject)) {
+      swapped = true;
       throw new ToolError(`${dir} now resolves outside the project; refusing to stage`);
     }
     renameSync(tmp, target);
   } catch (e) {
-    // An existing entry at the temp name is not ours (wx refused it): leave it alone. Cleanup must not mask e.
-    if (e.code !== "EEXIST") {
+    // Cleanup must not mask e.
+    if (written && !swapped) {
       try {
         rmSync(tmp, { force: true });
       } catch {
