@@ -136,6 +136,23 @@ function scales(md) {
 }
 
 const propSet = (c) => new Set((c.props || []).map((p) => p.name));
+// Prop names from a Components-table `props` cell ("title, cta?"); no cell means no props known.
+const rowProps = (cell) =>
+  String(cell ?? "")
+    .split(",")
+    .map((s) => s.trim().replace(/\?$/, ""))
+    .filter(Boolean);
+// Generic wrapper props say nothing about duplication; need ≥2 meaningful props.
+const GENERIC = new Set(["children", "className"]);
+const meaningful = (names) => new Set([...names].filter((n) => !GENERIC.has(n)));
+// The one near-duplicate rule (ARCH-VERIFY-30): the same name at a different path, or both with
+// ≥2 meaningful props and shared ÷ the larger set ≥ 0.8. `a` and `b` are {name, path, props: Set}.
+const nearDuplicate = (a, b) => {
+  if (a.path === b.path) return false;
+  if (a.name === b.name) return true;
+  if (a.props.size < 2 || b.props.size < 2) return false;
+  return [...a.props].filter((n) => b.props.has(n)).length / Math.max(a.props.size, b.props.size) >= 0.8;
+};
 
 const SCAN_EXT = /\.(js|jsx|ts|tsx|mjs|cjs|css|scss|sass|less|vue|svelte|html)$/i;
 const isDesignDoc = (p) => /(^|\/)docs\/design\//.test(p);
@@ -295,14 +312,10 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
         }
     }
   }
-  if (all) {
-    const paths = new Set(files.map((f) => f.path.replace(/\\/g, "/")));
-    const inv = inventory?.components || [];
-    for (const group of [inv, inventory?.layouts || [], inventory?.schemas || []]) {
-      for (const e of group)
-        if (e.path && !paths.has(e.path))
-          res.stale_inventory.push(justify({ name: e.name, file: e.path, line: 1 }, justifications));
-    }
+  // The scanned code as buildInventory reads it (props, variants); built once, only when needed.
+  let inventoried = null;
+  const current = () => {
+    if (inventoried) return inventoried;
     const code = files
       .filter(
         // package.json lets buildInventory spot Nuxt apps and give .vue files their Nuxt names
@@ -312,19 +325,30 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
           !isDesignDoc(f.path.replace(/\\/g, "/")),
       )
       .map((f) => ({ path: f.path.replace(/\\/g, "/"), content: f.content }));
-    const cur = buildInventory(code, { designMd }).components;
-    ratiosOf(res, { cur, designMd, justifications, conforming, animatedConforming, offClasses });
-    // Generic wrapper props say nothing about duplication; need ≥2 meaningful props.
-    const GENERIC = new Set(["children", "className"]);
-    const sets = new Map(cur.map((c) => [c, new Set([...propSet(c)].filter((n) => !GENERIC.has(n)))]));
-    const overlap = (a, b) => {
-      const x = sets.get(a),
-        y = sets.get(b);
-      if (x.size < 2 || y.size < 2) return false;
-      return [...x].filter((n) => y.has(n)).length / Math.max(x.size, y.size) >= 0.8;
-    };
+    return (inventoried = buildInventory(code, { designMd }).components);
+  };
+  // Each new component names the Components-table rows it duplicates; a row without a `props`
+  // cell can only match by name (ARCH-VERIFY-30 d).
+  const rows = components.map((r) => ({ name: r.name, path: r.path, props: meaningful(rowProps(r.props)) }));
+  for (const item of res.new_components) {
+    const found = current().filter((c) => c.path === item.file);
+    const own = found.find((c) => c.name === item.name) ?? found[0];
+    const self = { name: item.name, path: item.file, props: meaningful(own ? propSet(own) : []) };
+    const dups = [...new Set(rows.filter((r) => nearDuplicate(self, r)).map((r) => r.name))].sort(cmpStr);
+    if (dups.length) item.duplicates = dups;
+  }
+  if (all) {
+    const paths = new Set(files.map((f) => f.path.replace(/\\/g, "/")));
+    const inv = inventory?.components || [];
+    for (const group of [inv, inventory?.layouts || [], inventory?.schemas || []]) {
+      for (const e of group)
+        if (e.path && !paths.has(e.path))
+          res.stale_inventory.push(justify({ name: e.name, file: e.path, line: 1 }, justifications));
+    }
+    ratiosOf(res, { cur: current(), designMd, justifications, conforming, animatedConforming, offClasses });
+    const cur = current().map((c) => ({ name: c.name, path: c.path, props: meaningful(propSet(c)) }));
     for (const c of cur) {
-      const dups = cur.filter((o) => o.path !== c.path && (o.name === c.name || overlap(c, o)));
+      const dups = cur.filter((o) => nearDuplicate(c, o));
       if (dups.length)
         res.near_duplicates.push(
           justify(

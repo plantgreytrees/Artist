@@ -253,6 +253,80 @@ test("animation without a reduced-motion fallback is flagged", () => {
     assert.equal(one("src/d.ts", code).missing_reduced_motion.length, 1, code);
 });
 
+// ---- duplicates[] on new_components (ARCH-VERIFY-30 d). The Components table is seeded inline. ----
+const withComponents = (header, rows) => {
+  const table = [header, header.replace(/[^|]+/g, "---"), ...rows].join("\n");
+  const md = designMd.replace(
+    "| name | path | use |\n|---|---|---|\n| Button | src/components/Button.tsx | actions |",
+    table,
+  );
+  assert.notEqual(md, designMd, "the fixture Components table was replaced");
+  return md;
+};
+const propsMd = withComponents("| name | path | props | use |", [
+  "| Button | src/components/Button.tsx | label, variant? | actions |",
+  "| PriceCard | src/components/PriceCard.tsx | title, price, features, cta?, className? | pricing |",
+  "| PlanCard | src/components/PlanCard.tsx | title, price, features, cta | plans |",
+  "| Wrapper | src/components/Wrapper.tsx | children, className, title | layout |",
+]);
+const mkComp = (name, props) =>
+  `type ${name}Props = { ${props.map((p) => `${p}: string`).join("; ")} };\nexport function ${name}({ ${props.join(", ")} }: ${name}Props) { return null; }\n`;
+const dupOf = (md, path, content, opts = {}) =>
+  checkReuse({ designMd: md, files: [{ path, content }], ...opts }).new_components.find((x) => x.file === path);
+
+test("a new component names the inventoried components it duplicates by props, sorted", () => {
+  const c = dupOf(
+    propsMd,
+    "src/components/PricingCard.tsx",
+    mkComp("PricingCard", ["title", "price", "features", "cta", "className"]),
+  );
+  assert.deepEqual(c.duplicates, ["PlanCard", "PriceCard"]);
+  assert.equal(c.justified, false);
+});
+
+test("a same-name clone names the row it clones", () => {
+  const c = dupOf(propsMd, "src/components/marketing/Button.tsx", mkComp("Button", ["size"]), {
+    exists: () => true,
+  });
+  assert.deepEqual(c.duplicates, ["Button"]);
+  const viaExport = dupOf(propsMd, "src/features/x.tsx", mkComp("Button", ["size"]), { exists: () => true });
+  assert.deepEqual(viaExport.duplicates, ["Button"]);
+});
+
+test("duplicates is omitted when no row clears the near-duplicate rule", () => {
+  const below = dupOf(propsMd, "src/components/Lite.tsx", mkComp("Lite", ["title", "price", "features"]));
+  assert.equal("duplicates" in below, false, "3 of 4 shared props is 0.75, under 0.8");
+  const one = dupOf(propsMd, "src/components/Solo.tsx", mkComp("Solo", ["title"]));
+  assert.equal("duplicates" in one, false, "fewer than two meaningful props");
+  const generic = dupOf(propsMd, "src/components/Shell.tsx", mkComp("Shell", ["children", "className", "title"]));
+  assert.equal("duplicates" in generic, false, "children and className are dropped before comparing");
+  const fresh = dupOf(propsMd, "src/components/Chart.tsx", mkComp("Chart", ["series", "axis"]));
+  assert.equal("duplicates" in fresh, false);
+});
+
+test("a Components table without a props column gives same-name matches only", () => {
+  const md = withComponents("| name | path | use |", [
+    "| Button | src/components/Button.tsx | actions |",
+    "| PriceCard | src/components/PriceCard.tsx | pricing |",
+  ]);
+  const overlap = dupOf(md, "src/components/PricingCard.tsx", mkComp("PricingCard", ["title", "price", "features"]));
+  assert.equal("duplicates" in overlap, false);
+  const clone = dupOf(md, "src/components/marketing/Button.tsx", mkComp("Button", ["label", "variant"]), {
+    exists: () => true,
+  });
+  assert.deepEqual(clone.duplicates, ["Button"]);
+});
+
+test("a justification records a reason but leaves duplicates in place, in every mode", () => {
+  const path = "src/components/PricingCard.tsx";
+  const content = mkComp("PricingCard", ["title", "price", "features", "cta"]);
+  const j = dupOf(propsMd, path, content, { justifications: { PricingCard: "asked for" } });
+  assert.equal(j.justified, true);
+  assert.deepEqual(j.duplicates, ["PlanCard", "PriceCard"]);
+  const all = dupOf(propsMd, path, content, { all: true, inventory: { components: [] } });
+  assert.deepEqual(all.duplicates, ["PlanCard", "PriceCard"]);
+});
+
 const fixtureInventory = () => JSON.parse(read("docs/design/inventory.json"));
 const pricingCard = {
   path: "src/components/PricingCard.tsx",
