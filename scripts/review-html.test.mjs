@@ -304,7 +304,10 @@ test("isolationReason renders inside the badge, escaped", () => {
 test("no reason, or an empty one, renders the bare badge", () => {
   const { b } = setup(false);
   for (const isolationReason of [undefined, ""]) {
-    const html = renderReview({ rounds: [{ runDir: b, report: rep(), scores, isolated: false, isolationReason }], outDir: b });
+    const html = renderReview({
+      rounds: [{ runDir: b, report: rep(), scores, isolated: false, isolationReason }],
+      outDir: b,
+    });
     assert.ok(html.includes('<span class="badge">NOT ISOLATED</span>'));
   }
 });
@@ -328,4 +331,133 @@ test("CLI --rounds form carries isolationReason from rounds.json", () => {
   assert.equal(badges(html), 1);
   assert.ok(html.includes("NOT ISOLATED: no-config-at-root"));
   assert.ok(!/(?:src|href)\s*=\s*["']?http/i.test(html));
+});
+
+// ---- the review lists of reuse.json schema 4 (ARCH-VERIFY-31) ----
+const withReuseJson = (reuse, report = good(), roundScores = fours) => {
+  const { b } = setup(false);
+  writeFileSync(join(b, "reuse.json"), JSON.stringify(reuse));
+  return renderReview({ rounds: [{ runDir: b, report, scores: roundScores }], outDir: b });
+};
+const clean4 = (extra = {}) => ({
+  schema: 4,
+  new_components: [],
+  unjustified: 0,
+  html_sinks: [],
+  dynamic_render: [],
+  ...extra,
+});
+const reviewBlock = (html) => /<h3>Needs human review<\/h3>([\s\S]*?)(?=<h3>|<\/section>)/.exec(html)?.[1];
+const reviewItems = (html) => reviewBlock(html).match(/<li[\s\S]*?<\/li>/g) || [];
+
+test("html_sinks and dynamic_render render under one Needs human review heading with file:line", () => {
+  const html = withReuseJson(
+    clean4({
+      html_sinks: [{ value: "dangerouslySetInnerHTML", file: "src/components/Rich.tsx", line: 7 }],
+      dynamic_render: [{ value: "<component :is", file: "src/components/Panel.vue", line: 12 }],
+    }),
+  );
+  assert.equal((html.match(/Needs human review<\/h3>/g) || []).length, 1);
+  const items = reviewItems(html);
+  assert.equal(items.length, 2);
+  assert.ok(items[0].includes("dangerouslySetInnerHTML") && items[0].includes("src/components/Rich.tsx:7"));
+  assert.ok(items[1].includes("&lt;component :is") && items[1].includes("src/components/Panel.vue:12"));
+  assert.ok(html.indexOf("Needs human review") > html.indexOf("Reuse findings"));
+});
+
+test("a review-list item is never labelled justified, unjustified or conforming", () => {
+  const html = withReuseJson(
+    clean4({
+      html_sinks: [{ value: "v-html", file: "src/a.vue", line: 3, justified: true, reason: "trusted input" }],
+      dynamic_render: [{ value: "import(", file: "src/b.ts", line: 1, justified: false }],
+    }),
+  );
+  const items = reviewItems(html);
+  assert.equal(items.length, 2);
+  for (const li of items) {
+    assert.doesNotMatch(li, /justified|conforming/i);
+    assert.doesNotMatch(li, /class="(ok|bad)"/);
+    assert.ok(!li.includes("trusted input"), "a stray reason is not shown as if it cleared the item");
+  }
+});
+
+test("hostile values in the review lists are escaped", () => {
+  const evil = "<script>alert(1)</script>\"'&";
+  const html = withReuseJson(
+    clean4({
+      html_sinks: [{ value: evil, file: `src/${evil}.tsx`, line: evil }],
+      dynamic_render: [{ value: "<img src=x onerror=alert(2)>", file: "a.ts", line: 2 }, null, "x", 7],
+    }),
+  );
+  assert.ok(!html.includes("<script>alert(1)"));
+  assert.ok(!html.includes("<img src=x"));
+  assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;&quot;&#39;&amp;"));
+  assert.ok(html.includes("&lt;img src=x onerror=alert(2)&gt;"));
+  assert.ok(!reviewBlock(html).includes("undefined"));
+});
+
+test("a PASS verdict with raw-HTML sinks stays PASS and shows a warning beside it", () => {
+  const sinks = [
+    { value: "v-html", file: "src/a.vue", line: 3 },
+    { value: ".innerHTML =", file: "src/b.ts", line: 9 },
+  ];
+  const html = withReuseJson(clean4({ html_sinks: sinks }));
+  assert.equal(verdictOf(html), "PASS");
+  const header = /<header>[\s\S]*?<\/header>/.exec(html)[0];
+  assert.match(
+    header,
+    /Final verdict: <strong>PASS<\/strong>[^<]*<span class="warn">[^<]*2 raw-HTML sinks[^<]*human review/,
+  );
+  // the lists never change the verdict: same reuse.json without them is PASS with no warning
+  const none = withReuseJson(clean4());
+  assert.equal(verdictOf(none), "PASS");
+  assert.doesNotMatch(/<header>[\s\S]*?<\/header>/.exec(none)[0], /class="warn"/);
+  // dynamic_render alone warns nothing
+  const dyn = withReuseJson(clean4({ dynamic_render: [{ value: "import(", file: "a.ts", line: 1 }] }));
+  assert.equal(verdictOf(dyn), "PASS");
+  assert.doesNotMatch(/<header>[\s\S]*?<\/header>/.exec(dyn)[0], /class="warn"/);
+  // one sink: singular
+  assert.match(withReuseJson(clean4({ html_sinks: sinks.slice(0, 1) })), /1 raw-HTML sink needs human review/);
+});
+
+test("sinks never turn a failing run into a pass, nor a pass into a fail", () => {
+  const sinks = [{ value: "v-html", file: "src/a.vue", line: 3 }];
+  const failing = withReuseJson(clean4({ html_sinks: sinks, unjustified: 2 }));
+  assert.equal(verdictOf(failing), "NEEDS WORK");
+  assert.doesNotMatch(/<header>[\s\S]*?<\/header>/.exec(failing)[0], /class="warn"/);
+  const low = withReuseJson(clean4({ html_sinks: sinks }), good(), { ...fours, Motion: 3 });
+  assert.equal(verdictOf(low), "NEEDS WORK");
+});
+
+test("duplicates on a new component are rendered, escaped", () => {
+  const html = withReuseJson(
+    clean4({
+      new_components: [
+        {
+          name: "PricingCard",
+          file: "src/components/PricingCard.tsx",
+          line: 1,
+          justified: false,
+          duplicates: ["PlanCard", "<b>PriceCard</b>"],
+        },
+      ],
+      unjustified: 1,
+    }),
+  );
+  assert.ok(html.includes("<em>duplicates: PlanCard, &lt;b&gt;PriceCard&lt;/b&gt;</em>"));
+});
+
+test("a reuse.json without the review keys renders no review heading; empty lists render None", () => {
+  const old1 = withReuseJson({ schema: 1, new_components: [], unjustified: 0 });
+  assert.ok(old1.includes("Reuse findings"));
+  assert.ok(!old1.includes("Needs human review"));
+  const { b } = setup(false);
+  copyFileSync(fx("reuse/reuse.sample3.json"), join(b, "reuse.json"));
+  const old3 = renderReview({ rounds: [{ runDir: b, report: rep() }], outDir: b });
+  assert.ok(!old3.includes("Needs human review"));
+  const empty = withReuseJson(clean4());
+  assert.match(reviewBlock(empty), /None\./);
+  const malformed = withReuseJson(clean4({ html_sinks: "v-html", dynamic_render: { value: "x" } }));
+  assert.equal(verdictOf(malformed), "PASS");
+  assert.match(reviewBlock(malformed), /None\./);
 });
