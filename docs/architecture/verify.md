@@ -3,7 +3,7 @@
 > and `/architect --update verify` should be run.
 
 # Verify architecture
-_Last verified: 2026-12-05 at `1dc6925` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md)_
+_Last verified: 2026-12-09 at `a1d0b5b` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md), [ui-robustness-security-bar](../ideas/ui-robustness-security-bar.md)_
 
 ## In plain English
 `scripts/verify.mjs` is the one place artist's numbers come from. Given a local
@@ -126,3 +126,46 @@ flowchart LR
 - The component_api canonical set can shift when a new component changes the majority. That is deterministic for a given tree, but can move between audits.
 
 _Renumbered 2026-10-25 when main merged in: main's `/architect --update` (eb5b86d) had already taken ARCH-VERIFY-17 (create writes review.html once, at Finish), so this amendment's rules moved from 17..26 to 18..27 with no change in meaning; ARCH-VERIFY-22 now spells out the scan scope that main added to ARCH-VERIFY-15._
+
+## Amendment 2026-12-09: clone detection in every mode, and two review lists
+_Verified at `a1d0b5b` · Source idea: [ui-robustness-security-bar](../ideas/ui-robustness-security-bar.md)_
+
+Supersedes ARCH-VERIFY-22 with ARCH-VERIFY-30 and adds ARCH-VERIFY-31.
+
+**In plain English.** The reuse check that `create` runs each round had holes: a new component with the same name as an inventoried one at another path produced no finding, and components in `index` files were merged into one finding. Both were reproduced on 2026-12-09 against `scripts/fixtures/reuse/DESIGN.md`. The check now catches these in every mode and names the existing component a new one duplicates. It also writes two lists that are for a person to read, never counted and never cleared by a justification: raw-HTML sinks and dynamic-render sites.
+
+```mermaid
+flowchart LR
+  DIFF[changed and untracked files] --> RC[reuse-check.mjs]
+  DMD[(DESIGN.md Components table)] --> RC
+  RC --> NC[new_components + duplicates]
+  RC --> HS[html_sinks]
+  RC --> DR[dynamic_render]
+  NC --> RJ[(reuse.json schema 4)]
+  HS --> RJ
+  DR --> RJ
+  RJ --> RH[review-html.mjs]
+  RH --> NHR[Needs human review block]
+```
+
+| id | decision | why | rejected alternatives |
+|---|---|---|---|
+| ARCH-VERIFY-30 | A component whose name is inventoried at another, still-existing path is reported in every mode | The decided reuse rule's check passed while a clone shipped (`scripts/reuse-check.mjs:230`) | Same-name detection only in audit mode (the status quo) |
+| ARCH-VERIFY-30 | A row whose path no longer exists is a move, not a clone | The diff lists only the new path of a moved file (`scripts/reuse-check.mjs:457`), so a move would be flagged against its own stale row | Flag moves too and let a justification clear them |
+| ARCH-VERIFY-30 | `index.*` files are named by first exported PascalCase name, else parent folder; items de-duplicate on name and path | Two index components collapsed into one finding that one justification cleared | Name everything by export (a multi-export file becomes several findings); require a file-path key for same-named items |
+| ARCH-VERIFY-30 | `new_components` items carry `duplicates[]`, computed with the one near-duplicate rule from the Components table `props` column | The rule and the field name already exist and `review-html.mjs` already renders `duplicates`; no new threshold or input | A new `nearest` field; reading `inventory.json`; re-reading inventoried files from disk |
+| ARCH-VERIFY-30 | `html_sinks[]` and `dynamic_render[]` have no `justified` field and never affect `unjustified` or the exit code | A security list the builder can clear with one line is theatre; blocking would add 3-round cap pressure and trap legitimately sanitised sinks | Block until removed; block unless justified |
+| ARCH-VERIFY-30 | `schema: 4` | "Never justified" lists are a meaning a reader must know; every earlier additive change bumped the number | Stay at schema 3 |
+| ARCH-VERIFY-31 | `review.html` shows both lists under "Needs human review" and warns beside a PASS when sinks exist | The lists are useless if nobody sees them; the verdict logic must stay the stop-condition mirror | Change the verdict to FAIL on a sink |
+
+**Known limits:**
+- The scan is by pattern, not by syntax tree: it matches inside strings and comments, and misses aliased or computed sinks and React component maps (`const C = MAP[kind]`). It lists sites for a person to read and is no proof that a component is safe.
+- A pre-existing, sanitised sink is listed again whenever its file is touched.
+- Prop overlap is a weak signal: a clone with different prop names is not named, and shared generic props can name the wrong component.
+- Clone detection knows only the DESIGN.md Components table. A component committed since the last `design-system` run is invisible until the inventory is refreshed.
+- Runs that used to exit 0 with a clone now exit 1.
+
+**Glossary:**
+- *Clone*: a new component that matches an inventoried one under the near-duplicate rule.
+- *Sink*: a place where a string is inserted into the page as HTML.
+- *Dynamic render*: markup whose component is chosen at run time from a value.

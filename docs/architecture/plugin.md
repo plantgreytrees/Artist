@@ -3,7 +3,7 @@
 > and `/architect --update plugin` should be run.
 
 # Plugin architecture
-_Last verified: 2026-12-05 at `1dc6925` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md)_
+_Last verified: 2026-12-09 at `a1d0b5b` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md), [ui-robustness-security-bar](../ideas/ui-robustness-security-bar.md)_
 
 ## In plain English
 Artist is a Claude Code plugin that designs, builds and polishes UI for web
@@ -197,3 +197,46 @@ flowchart LR
 **Trade-offs:**
 - Strict component tokens will show many `unjustified` items on the first audit of an existing project. That is intended; each can be fixed or justified.
 - Dropping the prose deprecation scan changes behaviour for existing DESIGN.md files. init's proposed `Deprecate` rows are what keep this from being silent.
+
+## Amendment 2026-12-09: extend before new, component-level security, registries
+_Verified at `a1d0b5b` · Source idea: [ui-robustness-security-bar](../ideas/ui-robustness-security-bar.md)_
+
+Adds ARCH-PLUGIN-44, -45 and -46. No rule is superseded; the `create` Loop and Stop condition are unchanged.
+
+**In plain English.** `create` and `optimise` already had to reuse what exists. They now follow a fixed order before making a component: reuse it, add a variant, add a slot, compose existing components, render from an existing kind list or schema through a registry, and only then create. Security is judged at the component: the reuse check lists raw-HTML sinks and dynamic-render sites, and the skills pass them to the user for review without calling anything secure. Rendering UI from data is a named pattern with its own reference file.
+
+```mermaid
+flowchart TD
+  NEED[UI need] --> R1{inventoried component fits?}
+  R1 -- yes --> USE[reuse as is]
+  R1 -- no --> R2[add a variant]
+  R2 --> R3[add a slot or children]
+  R3 --> R4[compose existing components]
+  R4 --> R5{kind list or schema exists?}
+  R5 -- yes --> REG[render through a registry<br/>references/registry.md]
+  R5 -- no --> NEW[create, with a justification]
+  REG --> CHECK[reuse-check.mjs]
+  NEW --> CHECK
+  CHECK --> REVIEW[review.html: duplicates,<br/>Needs human review]
+```
+
+| id | decision | why | rejected alternatives |
+|---|---|---|---|
+| ARCH-PLUGIN-44 | A six-step ladder in `Reuse first`, governing component construction only | The owner named non-reusable components as a gap; "reuse what fits" gave no order and never said extend | A prop-surface limit or a "dynamism" score (no defensible number; ARCH-PLUGIN-40); putting it in the pinned Loop text |
+| ARCH-PLUGIN-44 | Page and layout composition, type, colour and motion stay free | Reuse of components must not flatten design; creative design is owned by `create-craft-ceiling` | Folding creative design into this area (touches rubric, critic, captures and directions at once) |
+| ARCH-PLUGIN-45 | Sinks and dynamic-render sites are reported, never block, never cleared | Owner decision 2026-12-09; a self-clearable gate is theatre and a blocking one traps sanitised sinks | Block until removed; block unless justified |
+| ARCH-PLUGIN-45 | Component security lines live in `web.md` and `mobile.md`; the `target=_blank` smell stays | Platform detail belongs in the reference packs (ARCH-PLUGIN-07); `noreferrer` still has a use, and keeping it avoids amending ARCH-PLUGIN-18 | Dropping the smell; a script check for prop spreading (flags the shadcn idiom) or URL props (React 19 already errors) |
+| ARCH-PLUGIN-46 | Registries are a first-class pattern in `references/registry.md` | Owner decision 2026-12-09, grounded in Gleam's closed component maps (`components/output/Body.vue:511-528`) | A guard rule only; leaving it to a later idea; listing registries in the inventory (schema bump, unreliable detection) |
+| ARCH-PLUGIN-46 | Render from an existing kind list or schema whenever one exists | Owner decision 2026-12-09; Gleam hand-writes four connector forms and a per-kind ladder beside existing schemas | Only when kinds share a contract (the analyst's and root's recommendation); only when the user asks |
+| ARCH-PLUGIN-46 | One closed map, explicit imports, one prop contract, a defined fallback, no data object spread | These are what keep a registry safe; Gleam's `tableOptions` spread (`Body.vue:438`) and its second dispatch in `BlockContent.vue` are the counter-examples | An allowlist of names alone (does not constrain props) |
+
+**Trade-offs:**
+- "Whenever a schema exists" removes duplication but can force unlike things through one contract. The ladder puts variants and composition first to limit that; if registries start growing per-kind special cases, revisit this choice.
+- The ladder is prose. Whether it changes what gets built is unproven; an optional `evals/create` case can measure it without gating.
+- Nothing here raises Distinctiveness. Unique and creative design is the next step: re-run `/idea` on `create-craft-ceiling`.
+- This area now holds more than the 25-rule target; a later `/architect --update` should consider splitting it.
+
+**Glossary:**
+- *Ladder*: the fixed order of options tried before creating a component.
+- *Registry*: a closed map from a kind (a value in data) to the component that renders it.
+- *Prop contract*: the set of props every component in a registry accepts.

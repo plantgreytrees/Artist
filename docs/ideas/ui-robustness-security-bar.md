@@ -1,6 +1,6 @@
 ---
 slug: ui-robustness-security-bar
-status: pursue-with-changes
+status: architected
 verdict: pursue-with-changes
 confidence: medium
 depth: deep
@@ -274,18 +274,44 @@ Scores are for the recommended slice (the proposal as pitched in brackets).
    dimension.
 
 ## Open questions
-- May existing run data in Gleam and Loost-Gallery (`.artist/runs/*/reuse.json`)
-  be read for the baseline, and `reuse-check --all` be run there? UNANSWERED.
-  Earlier permission covered run scores only (`create-craft-ceiling.md:167-168`).
-- Does "highly dynamic" mean composition and variants (assumed), or data- or
-  schema-driven rendering? UNANSWERED. The second is alternative E and is not
-  recommended.
-- Should a raw-HTML sink block `create` from finishing, or only be reported?
-  UNANSWERED. Recommended: report as "needs human review" without blocking, so
-  the 3-round cap is not put under more pressure.
+- May existing run data in Gleam be read? → **Yes, the owner pointed at Gleam**
+  (2026-12-09, during `/architect --deep`). Read: 16 `reuse.json` files, all
+  schema 3; `ui_nuxt` and root runs report 0 new components; `ui_marketing`
+  runs report up to 4 new components, all justified. No audit (`--all`) has
+  been run there, so near-duplicate frequency is still UNPROVEN. Loost-Gallery
+  was not read.
+- Does "highly dynamic" mean composition and variants, or data- or
+  schema-driven rendering? → **Both, plus motion and interaction** (owner,
+  2026-12-09). Applied: variants and composition are the ladder
+  (ARCH-PLUGIN-44); schema-driven rendering is first-class (ARCH-PLUGIN-46),
+  overriding this doc's rejection of alternative E; motion goes to
+  `create-craft-ceiling`.
+- Should a raw-HTML sink block `create`? → **Report only** (owner, 2026-12-09;
+  ARCH-PLUGIN-45, ARCH-VERIFY-30).
+- Where does unique and creative design live? → **Separately, next**: re-run
+  `/idea` on `create-craft-ceiling` (owner, 2026-12-09).
+
+## Architected (2026-12-09)
+Decisions are in `docs/architecture/verify.rules.md` (ARCH-VERIFY-30, -31;
+-22 superseded) and `docs/architecture/plugin.rules.md` (ARCH-PLUGIN-44, -45,
+-46). Corrections found while validating this doc against the code:
+- `reuse.json` has two more readers, `scripts/design-doc.mjs:140-151` and
+  `scripts/directions.mjs:636-650`; both read audit-only keys and are unaffected.
+- The schema guard is at `scripts/design-doc.mjs:123`, not `:122`.
+- "Node builtins only" (ARCH-VERIFY-25) binds `design-md.mjs` and
+  `token-refs.mjs`; for `reuse-check.mjs` the constraint is ARCH-VERIFY-05.
+- Reading the inventory before building is already instructed
+  (`skills/create/SKILL.md:27-31`); what was missing is the order.
+- ARCH-PLUGIN-24 needs no amendment, because sinks are report-only.
+- `rel="noreferrer"` still has a use, so the `target=_blank` smell is kept.
+- Three further gaps in the same check: an inventoried name exported outside
+  `components/` is dropped (`scripts/reuse-check.mjs:237`); any two new files
+  with the same stem collapse, not only `index`; a moved component would be
+  flagged against its own stale row unless exempted.
+- Seeded files must not go under `scripts/fixtures/reuse/**`: a CLI test copies
+  that tree and runs the audit (`scripts/reuse-check.test.mjs:191-193`).
 
 ## Next step
-`/craftsman:architect ui-robustness-security-bar` scoped to recommendations
-1–4; recommendation 1 can be planned on its own as a bug fix. `--deep` is not
-needed for the slice (one script, one rule amendment). The split-out dependency
-hygiene fix needs its own small `/architect --update`.
+`/craftsman:instruction ui-robustness-security-bar`. Then `/craftsman:idea` on
+`create-craft-ceiling` for unique and creative design. The split-out dependency
+hygiene fix still needs its own small `/architect --update`.
