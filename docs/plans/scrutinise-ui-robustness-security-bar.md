@@ -6,7 +6,7 @@ parent: ui-robustness-security-bar
 children: []
 priority: P1
 classification: in-scope (fixes to merged units of docs/plans/ui-robustness-security-bar.md; decided ARCH-VERIFY-30, ARCH-PLUGIN-46)
-tracker_rows: [scrutinise-ui-robustness-security-bar#scrutinise-fixes, scrutinise-ui-robustness-security-bar#scrutinise-fixes-2, scrutinise-ui-robustness-security-bar#scrutinise-fixes-3, scrutinise-ui-robustness-security-bar#scrutinise-fixes-4, scrutinise-ui-robustness-security-bar#scrutinise-fixes-5, scrutinise-ui-robustness-security-bar#scrutinise-fixes-6]
+tracker_rows: [scrutinise-ui-robustness-security-bar#scrutinise-fixes, scrutinise-ui-robustness-security-bar#scrutinise-fixes-2, scrutinise-ui-robustness-security-bar#scrutinise-fixes-3, scrutinise-ui-robustness-security-bar#scrutinise-fixes-4, scrutinise-ui-robustness-security-bar#scrutinise-fixes-5, scrutinise-ui-robustness-security-bar#scrutinise-fixes-6, scrutinise-ui-robustness-security-bar#scrutinise-fixes-7]
 guards:
   blast_radius: done
   completeness_sweep: done
@@ -100,6 +100,19 @@ units:
       write: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs, scripts/inventory.mjs, scripts/inventory.test.mjs]
     arch: [ARCH-VERIFY-30, ARCH-VERIFY-05]
     tooling: { implementer: implementer, gates: [code-reviewer], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
+  - id: 7
+    scope_id: scrutinise-fixes-7
+    project: "."
+    depends_on: [scrutinise-fixes-6]
+    module: scripts/reuse-check.mjs (the name of a component file under components/), CHANGELOG.md
+    language: javascript (node ESM)
+    security: normal
+    scope:
+      read: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs, CHANGELOG.md]
+      docs: [docs/architecture/verify.rules.md]
+      write: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs, CHANGELOG.md]
+    arch: [ARCH-VERIFY-30, ARCH-VERIFY-05]
+    tooling: { implementer: implementer, gates: [code-reviewer], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
 ---
 
 # Scrutinise fixes: ui-robustness-security-bar
@@ -169,7 +182,20 @@ Round 6 (isolated scrutineer, range `937281f..dc898fc`): 0 Critical, 1 Warning (
 - [ ] 6.1.1 **Correctness, Warning (ARCH-VERIFY-30 d; reopens `.craftsman/acceptance.md:252`).** `scripts/inventory.mjs:119` `exportedNames` cuts `PLAN_VARIANTS` down to `PLAN`; `scripts/reuse-check.mjs:489-493` then takes that entry (no props) as the own entry of `plan.tsx`, so the component loses its props-based `duplicates`. Fix: `exportedNames` matches a whole identifier only; the case-insensitive own-entry match prefers a name with a lowercase letter. accept: failing-first tests in `scripts/inventory.test.mjs` and `scripts/reuse-check.test.mjs` (`PLAN_VARIANTS`, an all-capitals `PLAN` constant, and `Button` beside `IconButton`).
 - [ ] 6.1.2 Full suite. accept: `node --test scripts/*.test.mjs` exit 0; no new dependency; nothing added under `scripts/fixtures/reuse/`; both sha256 pins and the clean fixture counts unchanged.
 
+## Round 7 tasks
+
+Round 7 (isolated scrutineer, range `937281f..03f0f0e`): 0 Critical, 1 Warning (Correctness), 2 Suggestion, 2 criteria re-judged UNMET (`.craftsman/acceptance.md:210` and `:212`, reopened). Round 6's task is merged (03f0f0e). The Warning is older than the fix rounds: a component file under `components/` has always been named by its raw file stem.
+
+### Unit 7: scrutinise-fixes-7
+
+- [ ] 7.1.1 **Correctness, Warning (ARCH-VERIFY-30 a, d; reopens `.craftsman/acceptance.md:210` and `:212`).** `scripts/reuse-check.mjs:417` names a file under `components/` by its stem, and `:356-361` and `:498` compare that stem exactly with the Components table. `src/components/ui/button.tsx` exporting `Button` is therefore reported as new when it is a move, gets no same-name `duplicates`, and is not cleared by a `Button` justification. Fix: such a file takes the name of its own inventory entry (the round 5 and 6 rule); with no entry it keeps its stem. That name is used for the move check, the justification and `duplicates`. accept: failing-first tests for the move, the clone with no props column, and the justification.
+- [ ] 7.1.2 **Suggestions taken.** `CHANGELOG.md`: the one bullet also says the inventory now lists async components and no longer lists truncated constant names. `scripts/reuse-check.test.mjs:1519-1525`: the `Button` beside `IconButton` case is replaced by one that fails on the old code. accept: one bullet still; test fails without the preference.
+- [ ] 7.1.3 Full suite. accept: `node --test scripts/*.test.mjs` exit 0; no new dependency; nothing added under `scripts/fixtures/reuse/`; both sha256 pins and the clean fixture counts unchanged.
+
 ## Follow-ups (not driven by this plan)
+
+- A regex literal that ends in `\/*` (`s.replace(/\/*$/, "")`) opens a block comment that runs to the next `*/`. The same class as the regex-literal follow-up.
+- A string returned straight after `=>` (`() => 'a, '`) is not in operand position, so a later quote on the same line can pair with it.
 
 - `FUNCTION_VALUE` allows one level of nested parentheses in arrow parameters, so `export const NAV = ({ a = f(g(1)) }) => null` is not counted. All-capitals component names with such parameters are rare.
 
