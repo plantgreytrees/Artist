@@ -6,7 +6,7 @@ parent: ui-robustness-security-bar
 children: []
 priority: P1
 classification: in-scope (fixes to merged units of docs/plans/ui-robustness-security-bar.md; decided ARCH-VERIFY-30, ARCH-PLUGIN-46)
-tracker_rows: [scrutinise-ui-robustness-security-bar#scrutinise-fixes, scrutinise-ui-robustness-security-bar#scrutinise-fixes-2, scrutinise-ui-robustness-security-bar#scrutinise-fixes-3]
+tracker_rows: [scrutinise-ui-robustness-security-bar#scrutinise-fixes, scrutinise-ui-robustness-security-bar#scrutinise-fixes-2, scrutinise-ui-robustness-security-bar#scrutinise-fixes-3, scrutinise-ui-robustness-security-bar#scrutinise-fixes-4]
 guards:
   blast_radius: done
   completeness_sweep: done
@@ -61,6 +61,19 @@ units:
       write: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs]
     arch: [ARCH-VERIFY-30, ARCH-VERIFY-05]
     tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
+  - id: 4
+    scope_id: scrutinise-fixes-4
+    project: "."
+    depends_on: [scrutinise-fixes-3]
+    module: scripts/reuse-check.mjs (duplicates fallback, function-value pattern), scripts/inventory.mjs (async exports)
+    language: javascript (node ESM)
+    security: normal
+    scope:
+      read: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs, scripts/inventory.mjs, scripts/inventory.test.mjs]
+      docs: [docs/architecture/verify.rules.md]
+      write: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs, scripts/inventory.mjs, scripts/inventory.test.mjs]
+    arch: [ARCH-VERIFY-30, ARCH-VERIFY-05]
+    tooling: { implementer: implementer, gates: [code-reviewer], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
 ---
 
 # Scrutinise fixes: ui-robustness-security-bar
@@ -102,7 +115,19 @@ Round 3 (isolated scrutineer, range `937281f..b704b39`): 0 Critical, 2 Warning (
 - [ ] 3.1.2 **Correctness, Warning (ARCH-VERIFY-30 a; a regression of round 2).** `scripts/reuse-check.mjs:291-294`: `export const FAQ = () => null` outside `components/` is no longer a new component. Fix: an all-capitals constant counts when its initialiser is a function or a component wrapper (`memo`, `forwardRef`, `lazy`); `export async function` is matched too. accept: failing-first test; `SIZES = [1, 2]` and `API = 3` stay uncounted.
 - [ ] 3.1.3 Full suite. accept: `node --test scripts/*.test.mjs` exit 0; no new dependency; nothing added under `scripts/fixtures/reuse/`; both sha256 pins and the clean fixture counts unchanged.
 
+## Round 4 tasks
+
+Round 4 (isolated scrutineer, range `937281f..d7ea233`): 0 Critical, 1 Warning (Cross-unit), 3 Suggestion, 0 Architecture, 0 UNMET. Round 3's tasks are merged (d7ea233). The Warning was introduced by round 3.
+
+### Unit 4: scrutinise-fixes-4
+
+- [ ] 4.1.1 **Cross-unit, Warning (ARCH-VERIFY-30 a, d).** `scripts/reuse-check.mjs:304` counts `export async function Name` but `scripts/inventory.mjs:117-122` `exportedNames` does not match `async`, so the component is never inventoried and is reported as new on every diff. `scripts/reuse-check.mjs:483` falls back to another component of the same file (`found[0]`), so it also inherits that component's `duplicates`. Fix: `exportedNames` matches `async`; with no inventory entry of its own name a new component gets same-name matches only. accept: failing-first tests in `scripts/inventory.test.mjs` and `scripts/reuse-check.test.mjs`.
+- [ ] 4.1.2 **Suggestion taken.** `scripts/reuse-check.mjs:302`: a parenthesised initialiser counts as a function only when `=>` follows it, so `export const SIZES = (cond ? 1 : 2)` is not a component. accept: negative test.
+- [ ] 4.1.3 Full suite. accept: `node --test scripts/*.test.mjs` exit 0; no new dependency; nothing added under `scripts/fixtures/reuse/`; both sha256 pins and the clean fixture counts unchanged.
+
 ## Follow-ups (not driven by this plan)
+
+- The closing backtick of a multi-line template literal is read as an opener on its own line, so code between it and another backtick on that line is blanked (`` `; el.innerHTML = h; const b = `x`; ``). Rare in formatted code, where the closing backtick ends its line. A `/*` in the body of a multi-line template literal can open a comment that runs to a later `*/`.
 
 - The markup rule covers `.jsx`, `.tsx` and `.js` only, so a single-line Vue inline template string in a `.ts` file is masked. An existing test pins that a markup template string in `.ts` is not listed.
 
