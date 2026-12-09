@@ -177,7 +177,9 @@ test("a symlink planted at the old predictable temp name is not followed: its ta
   assert.equal(target, join(dir, ".artist", "rubric.md"));
   assert.ok(lstatSync(target).isFile() && !lstatSync(target).isSymbolicLink(), "regular file");
   assert.deepEqual(readFileSync(target), readFileSync(SOURCE));
-  const left = readdirSync(join(dir, ".artist")).filter((n) => /^\.rubric\.md\..*\.tmp$/.test(n) && n !== `.rubric.md.${process.pid}.tmp`);
+  const left = readdirSync(join(dir, ".artist")).filter(
+    (n) => /^\.rubric\.md\..*\.tmp$/.test(n) && n !== `.rubric.md.${process.pid}.tmp`,
+  );
   assert.deepEqual(left, [], "no temp file of ours is left");
 });
 
@@ -196,20 +198,22 @@ test("a symlink planted at a forced temp name makes stageRubric throw ToolError:
   assert.equal(existsSync(join(dir, ".artist", "rubric.md")), false, "no rubric staged");
 });
 
-test("a .artist swapped for a link to an outside directory between the write and the rename makes stageRubric throw ToolError: nothing is renamed out, no temp file is left", () => {
+test("a .artist swapped for a link to an outside directory between the write and the rename makes stageRubric throw ToolError: nothing is renamed out and nothing outside is touched", () => {
   const dir = tmp();
   const outside = tmp("cp-out-");
+  let planted;
   const beforeRename = (artistDir, tmpFile) => {
-    // The attacker's best case: the same-named temp file already waits in the outside directory.
-    const body = readFileSync(tmpFile);
+    // The attacker's best case: a file with the same name as our temp file already waits in the outside directory.
     rmSync(artistDir, { recursive: true, force: true });
     symlinkSync(outside, artistDir);
-    writeFileSync(join(outside, basename(tmpFile)), body);
+    planted = join(outside, basename(tmpFile));
+    writeFileSync(planted, "attacker");
   };
   assert.throws(() => stageRubric(dir, { suffix: "swap", beforeRename }), isToolError);
-  assert.deepEqual(readdirSync(outside), [], "the outside directory is empty: no rubric.md, no temp file");
-  assert.equal(existsSync(join(dir, ".artist", "rubric.md")), false, "no rubric staged");
-  assert.deepEqual(readdirSync(dir).filter((n) => /\.tmp$/.test(n)), []);
+  // The stager must never act through the swapped link: no rubric.md renamed out, and the planted file is
+  // neither renamed nor deleted (a cleanup that resolved the temp path through the link would delete it).
+  assert.deepEqual(readdirSync(outside), [basename(planted)], "only the attacker's own file is outside");
+  assert.equal(readFileSync(planted, "utf8"), "attacker", "the planted file is untouched");
 });
 
 test("exit 2, empty stdout and the file unchanged when .artist is a regular file", () => {
