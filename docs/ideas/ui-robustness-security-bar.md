@@ -7,291 +7,285 @@ depth: deep
 isolation: isolated
 created: 2026-12-09
 updated: 2026-12-09
-related: [docs/ideas/create-craft-ceiling.md, docs/ideas/artist-ui-plugin.md, docs/architecture/plugin.rules.md, docs/architecture/verify.rules.md]
-touches: [.claude-plugin/plugin.json, README.md, CHANGELOG.md, skills/create/SKILL.md, skills/optimise/SKILL.md, skills/create/references/web.md, skills/create/references/mobile.md, scripts/reuse-check.mjs, scripts/reuse-check.test.mjs, scripts/verify.mjs, scripts/verify.test.mjs, scripts/review-html.mjs, scripts/review-html.test.mjs, scripts/fixtures/**, evals/create/**, docs/architecture/plugin.rules.md, docs/architecture/plugin.md, docs/architecture/verify.rules.md, docs/architecture/verify.md]
+related: [docs/ideas/create-craft-ceiling.md, docs/ideas/design-doc-uniformity.md, docs/ideas/artist-ui-plugin.md, docs/architecture/plugin.rules.md, docs/architecture/verify.rules.md]
+touches: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs, scripts/fixtures/reuse/**, scripts/review-html.mjs, scripts/review-html.test.mjs, skills/create/SKILL.md, skills/optimise/SKILL.md, evals/create/**, README.md, CHANGELOG.md, docs/architecture/plugin.rules.md, docs/architecture/plugin.md, docs/architecture/verify.rules.md, docs/architecture/verify.md]
 ---
 
-# Idea: Hold generated UI to a robustness, security and simplicity bar checked against current practice and peer tools
+# Idea: Reuse-first, simple, composable components with component-level security
+
+## Re-evaluation (2026-12-09, same day)
+The owner re-scoped the idea after the first verdict: security is to be judged
+at the component only; components, layouts and pages must be as simple as
+possible while highly reusable; existing components are searched before any new
+one; "dynamic" components should cover many cases with minimal duplication.
+
+What changed from the first evaluation:
+- **Dropped as out of scope:** runtime keyboard, focus and target-size checks in
+  `verify.mjs` (they belong to `create-craft-ceiling` recommendation 2), the
+  guidance pack on states and forms, and the plugin's own dependency hygiene.
+- **Still true but split out:** `modern-web-guidance` is declared at `^1.0`
+  (`.claude-plugin/plugin.json:10`) with no rule covering plugin dependencies
+  and no telemetry opt-out in the README. It is a separate small fix, not part
+  of this idea.
+- **Corrected:** the first version said `create` already measures
+  near-duplicates. It does not; they are computed in audit mode only
+  (`scripts/reuse-check.mjs:175-178`).
+- **New:** two reproduced holes in the per-round reuse check (see Verdict).
 
 ## Proposal (neutral restatement)
-**Problem.** The bar Artist holds generated UI to covers visual quality (eight
-rubric dimensions), axe serious and critical, LCP/CLS and token and component
-reuse. It does not cover:
-1. interaction robustness: loading, empty, error and disabled states, long
-   content, keyboard operability, forms;
-2. UI security at build time;
-3. simplicity;
-and its guidance has never been compared with current UI/UX practice or with
-peer UI plugins and tools.
+**Problem.**
+1. Artist's reuse rule is advisory at the moment that matters. When `create`
+   adds a component, nothing names the closest existing one or asks for it to
+   be extended first, and the per-round check misses some clones outright.
+2. Nothing guides or checks how a component is made reusable (variants, slots,
+   composition) as opposed to cloned or over-configured. Pages can carry
+   hand-rolled markup that repeats a component.
+3. Security checks are three prose bullets in one skill
+   (`skills/optimise/SKILL.md:42-46`) and are not tied to components.
 
-Who hits it: every `create` and `optimise` run. Frequency of actual defects in
-Artist output: **UNPROVEN** (see Critique).
+Who hits it: every `create` and `optimise` run that adds UI. Frequency of
+clones in real Artist output: **UNPROVEN**.
 
-**Proposal.** Audit Artist against established practice and peer tools, then
-tighten it so the components and layouts it produces in target projects are
-robust, reusable and secure, with strict simplicity and security rules.
+**Proposal.**
+- (a) Security is scoped to the component: it must be safe by construction, so
+  that securing it once secures every use. App-level security (CSP, auth,
+  dependencies) stays out of scope.
+- (b) Components, layouts and pages are as simple as possible while reusable.
+- (c) Existing components are searched and extended before a new one is made.
+- (d) One component covers many cases through variants, slots and composition.
 
 **Who benefits.** Users of `create` and `optimise`; the maintainer.
 
-**Done (falsifiable).** On fixture pages seeded with known defects, Artist's
-deterministic checks flag each seeded class (unsafe HTML sink, `javascript:`
-URL, unreachable or invisible focus, undersized target), a flagged security
-sink is never reported as conforming, and the existing gates still pass on the
-clean fixtures.
-
-**Reading not taken.** "Artist should ship its own component and layout kit"
-is treated as alternative D, not the proposal: Artist ships no UI and is
-reuse-first by design (`README.md:30-32`).
+**Done (falsifiable).** On seeded fixtures, the per-round check flags a new
+component that clones or near-duplicates an inventoried one and names the
+match; a component with a raw-HTML sink is listed as "needs human review" and
+cannot be cleared by a justification; clean fixtures pass unchanged.
 
 ## Verdict
-**PURSUE-WITH-CHANGES** (medium). The audit found one defect that is present
-today and several gaps that are real but whose cost in practice is unmeasured.
-Do the smallest slice: fix the plugin's own dependency hygiene now, measure a
-baseline before adding any gate, fold keyboard and focus observability into the
-capture change `create-craft-ceiling` already proposes, and report security
-sinks as "needs human review" instead of adding a self-clearable gate. Drop a
-component kit, a simplicity score and a large guidance pack.
+**PURSUE-WITH-CHANGES** (medium). Part (c) is backed by evidence: the check
+behind the decided reuse rule can pass while a clone ships. Root reproduced
+both holes in diff mode against `scripts/fixtures/reuse/DESIGN.md`:
+- a same-name clone (`src/components/marketing/Button.tsx` beside the
+  inventoried `Button`) returns `new_components: []`, `unjustified: 0`
+  (`scripts/reuse-check.mjs:230`);
+- two folder-index components (`components/Fancy/index.tsx`,
+  `components/Other/index.tsx`) collapse into one finding named `index`, so one
+  justification clears both (`scripts/reuse-check.mjs:199,230-232`).
 
-**Fact most likely to flip it:** a baseline run of the candidate checks over
-existing Artist-built diffs finding none of the seeded defect classes. That
-reduces this idea to recommendation 1 only and DEFER for the rest.
+Fix those, name the nearest existing component for each new one, add a short
+"extend before new" ladder, and report raw-HTML sinks per component without
+letting a justification clear them. Cut a prop-surface limit, a DOM-spread
+check, a URL-prop check, inventory schema changes, page-duplication detection
+and schema-driven components.
+
+**The tension to accept.** "Highly dynamic" reached through many props, boolean
+flags, rest-spread or render-anything props is exactly what the simplicity and
+component-security goals rule out. The form that satisfies all three is
+composition (children and slots) plus a small closed set of variants.
+
+**Fact most likely to flip it:** a baseline over existing run data showing no
+duplicate or near-duplicate components. That reduces this to the two bug fixes
+and DEFER for the rest.
 
 Scores are for the recommended slice (the proposal as pitched in brackets).
 
 | criterion | score 1–5 | evidence |
 |---|---|---|
-| value (problem is real and frequent) | 3 (3) | Real: rubric anchor asks for visible focus and sound labels (`skills/create/references/rubric.md:37`) but verify takes one default-state screenshot and default-tag axe (`scripts/verify.mjs:270-272`); security is prose in `optimise` only (`skills/optimise/SKILL.md:16,42-46`). Frequency of defects in Artist output unevidenced |
-| system fit (aligns with architecture + direction) | 4 (2) | Slice reuses `reuse-check.mjs` and the seeded-fixture pattern and keeps "numbers come from scripts" (ARCH-VERIFY-18). As pitched it strains ARCH-PLUGIN-12, -18, -24 |
-| cost (build + maintain) — 5 = cheap | 4 (2) | Slice: README, one rule, a report-only category, one merged capture change. As pitched: ~15 files and 4 rule amendments |
-| risk (blast radius, failure modes) — 5 = low | 4 (2) | Advisory-first avoids cap exhaustion and a self-justified security gate |
-| reversibility — 5 = trivially undone | 5 (4) | Prose and report-only findings revert cleanly; schema bumps and decided rules are stickier |
-| evidence strength (research + repo proof) | 3 (2) | Repo evidence is absence of checks, verified twice; world evidence is general, not Artist-specific |
+| value (problem is real and frequent) | 4 (3) | Two reproduced holes in the check behind ARCH-PLUGIN-26 (`plugin.rules.md:36`); owner named "components are not reusable" (`create-craft-ceiling.md:258`); frequency unmeasured |
+| system fit (aligns with architecture + direction) | 4 (2) | Slice stays in `reuse-check.mjs` and its fixtures. As pitched it strains ARCH-VERIFY-22, -23, ARCH-PLUGIN-18, -24, -40 and the shadcn guidance in `skills/create/references/web.md:22-25` |
+| cost (build + maintain) — 5 = cheap | 4 (2) | Slice: one script, tests, one rule amendment, about 10 lines of prose. As pitched: two parsers, two schemas, about 15 files |
+| risk (blast radius, failure modes) — 5 = low | 4 (2) | Avoids spread false positives and extra stop criteria |
+| reversibility — 5 = trivially undone | 4 (3) | A `reuse.json` field is stickier than prose |
+| evidence strength (research + repo proof) | 3 (2) | Holes proven by execution; frequency and behavioural effect unproven |
 
 ## Overlap & prior work
-- **Not a duplicate; no rejected idea resurrected.** Searched `docs/ideas/*.md`
-  (4 docs), `docs/plans/TRACKER.md` (every row COMPLETE or CANCELLED, lines
-  10-59), `CHANGELOG.md` `[Unreleased]`, the README skills table, plan memory
-  (0 records), `arch-check.mjs governs` → `plugin.rules.md`, `verify.rules.md`.
-- **Extends `docs/ideas/create-craft-ceiling.md`** (pursue-with-changes, not yet
-  architected, no tracker row). Its recommendation 2 already proposes dark and
-  focused-element captures with a `report.json` schema bump; recommendation 4 a
-  gated craft pack; it defers component specimens. Its recommendation 0 (NOT
-  ISOLATED diagnosis) has shipped (`TRACKER.md:29-31`).
-- **Revisits a deliberate narrowing.** `docs/ideas/artist-ui-plugin.md:201-203`
-  limited security to UI-level smells and deferred the rest to craftsman's
-  `security-auditor`; ARCH-PLUGIN-18 (`plugin.rules.md:28`) records it. This idea
-  keeps that boundary and only makes the smells checked instead of remembered.
-- **Conflicts if done as pitched:** ARCH-PLUGIN-12 (fixed eight dimensions, so
-  no "simplicity" or "security" dimension), ARCH-PLUGIN-24 (enumerated stop
-  condition), ARCH-PLUGIN-07 (four skills; platform knowledge only in
-  `web.md`/`mobile.md`), ARCH-PLUGIN-40 (no blended score), ARCH-VERIFY-02
-  (`report.json` schema 1), ARCH-VERIFY-22 (`reuse.json` schema 3).
+- **Re-evaluation of this doc.** No other duplicate. Searched `docs/ideas/*.md`
+  (5 docs), `docs/plans/TRACKER.md` (every row COMPLETE or CANCELLED, lines
+  10-59), `CHANGELOG.md` `[Unreleased]`, README, plan memory (1 record, this
+  idea's first verdict), `arch-check.mjs governs` → `plugin.rules.md`,
+  `verify.rules.md`.
+- **Extends shipped work** from `docs/ideas/design-doc-uniformity.md`: the
+  `component_api` ratio and advisory `prop_synonyms`
+  (`scripts/reuse-check.mjs:354-400`), near-duplicate detection, and the
+  inventory with props, variants, usage and status.
+- **Adjacent:** `docs/ideas/create-craft-ceiling.md` deferred "component
+  specimens" to a follow-on `design-system` idea. Not taken up here.
+- **Decided rules in play:** ARCH-PLUGIN-26 (reuse; anything new carries a
+  justification), ARCH-PLUGIN-24 (enumerated stop condition), ARCH-PLUGIN-18
+  (`optimise`'s three smells), ARCH-PLUGIN-12 (eight fixed dimensions),
+  ARCH-PLUGIN-40 (advisory lists never counted), ARCH-VERIFY-22 (`reuse.json`
+  schema 3; near-duplicate rule fixed), ARCH-VERIFY-23 (`inventory.json`
+  schema 1), ARCH-VERIFY-25 (Node builtins only).
 
 ## System fit (whole project)
-- **Contract ripple:** `report.json` (ARCH-VERIFY-02) and `reuse.json`
-  (ARCH-VERIFY-22) gain fields; consumers are `scripts/review-html.mjs`,
-  `skills/create/SKILL.md` and the critic brief.
+- **Contract ripple:** `reuse.json` gains a `nearest` field on `new_components`
+  and a sink list (ARCH-VERIFY-22); consumers are `scripts/review-html.mjs:67-78`
+  and `consistency.md`. Inventory schema untouched in the slice;
+  `scripts/design-doc.mjs:122` rejects any schema other than 1.
 - **Data layer:** N/A(no database).
-- **Config & flags:** `.claude-plugin/plugin.json:9-11` dependency range; a
-  possible verify option for the keyboard pass.
-- **Security:** the subject. Today: three prose bullets in `optimise`
-  (`skills/optimise/SKILL.md:42-46`); `create` has no security step and its stop
-  condition names none (`skills/create/SKILL.md:59-68`); no script scans for any
-  sink. Own supply chain: `modern-web-guidance` at `^1.0`
-  (`plugin.json:10`) while bundled MCP servers must be exact-pinned with
-  telemetry off (ARCH-PLUGIN-04, -05, `plugin.rules.md:14-15`); the only
-  `dependencies` rule is ARCH-PLUGIN-03 (`plugin.rules.md:13`), which covers
-  craftsman alone.
-- **Tests:** `scripts/reuse-check.test.mjs`, `scripts/verify.test.mjs`, new
-  seeded fixtures beside `scripts/fixtures/axe-violation.html`.
-- **Observability:** `review.html` must show new findings and any
-  "needs human review" sink.
+- **Config & flags:** N/A(no new flag in the slice).
+- **Security:** raw-HTML sinks (`dangerouslySetInnerHTML`, `v-html`,
+  `innerHTML`) reported per component file. Today no script scans for any sink
+  and `create` has no security step (`skills/create/SKILL.md:59-68`).
+- **Tests:** `scripts/reuse-check.test.mjs`; seeded clones and sinks under
+  `scripts/fixtures/reuse/`.
+- **Observability:** `review.html` shows the nearest match and any sink.
 - **UI:** `review.html` only.
-- **Docs:** `README.md`, `docs/architecture/plugin.md`, `verify.md`, CHANGELOG.
-- **Second order:** every added stop criterion raises 3-round cap hits, and
-  mobile runs already fail to converge (`create-craft-ceiling.md:96-99`).
-  Regex scanning of JSX and Vue gives false positives. Each verify round already
-  loads the page at three widths plus three CWV runs; a keyboard pass adds to
-  that. Reference prose is a token cost on every `create` run. Mobile gains
-  little: native runs are manual-screenshot mode with axe and CWV not measured
-  (`skills/create/SKILL.md:70`), and the sinks are web-only.
-- **Stack fit:** Node ESM scripts, regex and builtin parsing only (ARCH-VERIFY-11,
-  -25); no linter dependency exists and adding one would be new.
+- **Docs:** README reuse rule, `plugin.md`, `verify.md`, CHANGELOG.
+- **Second order:** diff mode knows only the DESIGN.md Components table
+  (`scripts/reuse-check.mjs:158-160`), which only `design-system` writes, so a
+  component committed but not yet inventoried is invisible to later clone
+  checks. A wrong nearest match can push the builder to bolt variants onto the
+  wrong component. Any new gating finding raises 3-round cap hits, and mobile
+  runs already fail to converge (`create-craft-ceiling.md:96-99`).
+- **Stack fit:** Node ESM, regex parsing, no AST dependency (ARCH-VERIFY-25).
+  That limits what can be checked reliably: a regex cannot tell a typed
+  pass-through spread from an untrusted object.
 
 ## Research
-**Peer tools (what they cover and what they leave open)**
-- Vercel Web Interface Guidelines, rule file read in full
-  (https://raw.githubusercontent.com/vercel-labs/web-interface-guidelines/main/command.md):
-  about 100 terse rules on accessibility, focus, forms (autocomplete, never block
-  paste, inline errors), content handling (long content, empty states),
-  navigation and state, touch, i18n, plus an anti-pattern list. **No security
-  rules.** It is a review prompt, not a deterministic check.
-- Anthropic `frontend-design`, read in full
-  (https://raw.githubusercontent.com/anthropics/skills/main/skills/frontend-design/SKILL.md):
-  aesthetics and copy; the quality floor is one sentence (responsive, visible
-  focus, reduced motion). Nothing on security, forms or state coverage.
-- Google Chrome `modern-web-guidance`, README read
-  (https://raw.githubusercontent.com/GoogleChrome/modern-web-guidance/main/README.md):
-  280 web-platform guides including native form components, accessibility and
-  Trusted Types
-  (https://developer.chrome.com/docs/modern-web-guidance/guides/security/trusted-types),
-  with published guided-versus-unguided evals. Already an Artist dependency, so
-  duplicating its content in Artist prose is waste. Its Telemetry & Privacy
-  section says usage data including agent-generated search queries is collected
-  by default, with opt-outs (`--telemetry=false`, `"telemetry": false` in
-  `.mwgrc`, `DISABLE_TELEMETRY=1`). Whether the Claude plugin form sends it is
-  **UNPROVEN**.
-- impeccable: `audit`, `harden` (error and empty states, validation, overflow),
-  `distill` (simplify), `polish`
-  (https://www.mintlify.com/pbakaus/impeccable/usage/commands-overview;
-  secondary source, UNPROVEN in detail).
-- Storybook MCP: a component manifest so agents reuse components
-  (https://storybook.js.org/docs/ai/mcp/overview). Artist's inventory already
-  fills this role without requiring Storybook.
-- shadcn registries, an Artist README opt-in: vendor says items are JSON data
-  (https://ui.shadcn.com/docs/registry/namespace); third-party write-ups flag
-  injection through untrusted registries
-  (https://dev.to/ademkouki/the-risk-of-registry-injection-attacks-with-shadcn-4cjl;
-  UNPROVEN proof of concept).
+**Simplicity versus reuse**
+- "Duplication is far cheaper than the wrong abstraction"; a wrong abstraction
+  gets patched with more parameters
+  (https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction). Dissent: judge
+  case by case (https://www.codewithjason.com/?p=2480). So "always extend" is
+  not safe as an absolute rule.
+- Boolean-prop proliferation is the common failure; the remedy is compound
+  components and explicit variants: Vercel `composition-patterns` skill
+  (https://tessl.io/registry/skills/github/vercel-labs/agent-skills/vercel-composition-patterns;
+  registry mirror, primary text not read). Nathan Curtis, "Configuration
+  Collapse" (https://medium.com/@nathanacurtis/configuration-collapse-5a1d68b4c672;
+  title and snippet only, UNPROVEN in detail).
+- No source gives a defensible number for a prop-surface limit.
 
-**Practice and evidence**
-- axe finds a minority to a bare majority of issues: Deque, self-reported,
-  57.38% by volume and 16 of 50 WCAG 2.1 AA criteria
-  (https://www.deque.com/automated-accessibility-coverage-report/). Tab order and
-  focus traps are outside it.
-- axe `target-size` (WCAG 2.2 SC 2.5.8) is `impact: serious`, `enabled: false`
-  (https://raw.githubusercontent.com/dequelabs/axe-core/develop/lib/rules/target-size.json),
-  so enabling it feeds straight into verify's exit 1 (`scripts/verify.mjs:95-97`).
-- Agent-built sites: 0 of 90 violation-free; accessibility skills helped but did
-  not fix it and functional correctness regressed
-  (https://arxiv.org/pdf/2611.29822; conclusion only read, UNPROVEN in detail).
-- LLM code and XSS: Veracode Fall 2026, mean CWE-80 pass rate 18%
-  (https://www.veracode.com/blog/fall-2026-genai-code-security/); benchmark
-  tasks in four languages, not UI-specific. React and Vue escape by default, so
-  the UI residue is the escape hatch
+**Duplication by agents**
+- GitClear 2026: copy/paste 9.4% of changed lines in 2022 to 15.7%; moved code
+  21% to 3.8% (https://gitclear.com/the_ai_code_quality_maintainability_gap;
+  vendor source).
+- An agent without component context wrote a self-contained component instead
+  of reusing Button and TextInput
+  (https://blog.logrocket.com/storybook-mcp-component-libraries/).
+- jscpd detects repeated JSX and Vue blocks
+  (https://unpkg.com/jscpd@5.4.3/README.md); it would be a new dependency.
+
+**Component-level security**
+- React and Vue escape by default; the residue is the escape hatch
   (https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html).
+- React 19 errors on `javascript:` URLs in `src` and `href`
+  (https://react.dev/blog/2024/04/25/react-19-upgrade-guide), so a URL-prop
+  check matters only for Vue, older React and React Native.
+- Vue: a bound `href` can carry `javascript:`; never render user-provided
+  templates (https://vuejs.org/guide/best-practices/security).
+- Spreading an untrusted object into props can inject
+  `dangerouslySetInnerHTML` (https://medium.com/dailyjs/883fb1fe36c1; secondary).
+  But typed pass-through spread is the idiom of the libraries Artist tells
+  builders to compose: shadcn's Button spreads `{...props}`
+  (https://raw.githubusercontent.com/shadcn-ui/ui/main/apps/v4/registry/new-york-v4/ui/button.tsx).
 - AST-accurate rules already exist: `react/no-danger`, `react/jsx-no-script-url`
   (https://oxc.rs/docs/guide/usage/linter/rules/react/no-danger), `vue/no-v-html`
-  in the recommended preset (https://eslint.vuejs.org/rules/no-v-html).
-- `target="_blank"` implies `noopener` in current browsers
-  (https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Attributes/rel/noopener),
-  so one of the three smells ARCH-PLUGIN-18 names is largely obsolete.
+  (https://eslint.vuejs.org/rules/no-v-html).
+
+**Schema- or registry-driven components**
+- Keep the set finite and allowlisted; an allowlist of names does not constrain
+  props; adopt only when the benefit pays for the upkeep
+  (https://www.assistant-ui.com/docs/guides/generative-ui,
+  https://nativeblocks.io/blog/best-practices-and-common-pitfalls/).
 
 **Approaches**
 | | approach | fit here |
 |---|---|---|
-| A | Prose pack (states, forms, keyboard, secure defaults) | Cheap, unmeasured; overlaps the dependency Artist already has. Only small and behind an A/B |
-| B | Deterministic static smells in `reuse-check.mjs` | Fits "scripts measure"; regex is a worse copy of linter rules; self-clearable by justification |
-| C | Runtime checks in `verify.mjs` (target size, keyboard pass) | Fits; must merge with `create-craft-ceiling` rec 2; flake and cap risk |
-| D | Ship a component and layout kit | Contradicts reuse-first and stack-neutrality. Reject |
-| E | Delegate to the target's linter | Right layer for sinks; depends on the target's setup |
-| F | Do nothing | Leaves a verified inconsistency in the plugin's own supply chain |
-| G | Dependency hygiene only | Smallest change that fixes the one proven defect |
-
-**Fits this repo:** G now, then a baseline, then C merged into the existing
-capture idea, then B as report-only with E as the recommended fix.
+| A | Prose ladder only | Cheap, unmeasured |
+| B | Nearest match named in the per-round check, clone holes fixed | Fits; the holes are bugs in an existing decided check |
+| C | Per-component facts in the inventory (slots, prop counts, spread, sinks) | Two parsers and a schema bump; defer |
+| D | Page-level duplication detection | Own regex is weak; jscpd is a new dependency; defer |
+| E | Schema-driven dynamic components as an Artist pattern | No evidence of need; reject |
+| F | Do nothing | Not defensible for the two holes |
+| G | Smallest slice: B plus a short ladder plus sink reporting | Recommended |
+| H | Advisory list of raw `<button>`/`<input>` in changed pages when the inventory has a matching component | Targets the documented failure; false-positive rate UNPROVEN; test in the baseline |
 
 ## Critique
-- **Steelman** — The gate partly passes on evidence nobody sees: the rubric
-  awards Accessibility 4 for visible focus and sound labels (`rubric.md:37`)
-  from default-state screenshots. Security has no enforcement: `create`, which
-  writes the code, has no security step. The machinery to add a check exists
-  (`scripts/reuse-check.mjs:53-58`, seeded fixtures). Peers leave security open.
-  And one inconsistency exists today: a range-pinned dependency with default-on
-  telemetry in a plugin whose rules demand exact pins and telemetry off.
-- **Strongest case against** — There is no evidence Artist output contains these
-  defects: the only run data is rubric scores from 9 rounds in 2 projects
-  (`create-craft-ceiling.md:77-110`). A security gate the builder can clear
-  itself is theatre: "A reason is enough" (`skills/create/SKILL.md:36`), so the
-  agent that wrote the sink writes the justification. And it adds stop criteria
-  to a loop that already fails to converge on mobile.
+- **Steelman** — The reuse rule's own check is weaker than the rule claims, and
+  that is proven by execution, not argued. The owner has named non-reusable
+  components as a gap. The machinery and the seeded-fixture pattern exist.
+- **Strongest case against** — The nearest-match hint arrives after the
+  component is built (reuse-check is Loop step 3, `skills/create/SKILL.md:43-53`)
+  and "A reason is enough" (`:36`), so writing a line is the cheapest response.
+  Prop-name overlap is a weak similarity signal: a `PricingCard` that clones
+  `Card` under different prop names is invisible. And there is no count of
+  clones in real Artist output.
 - **Hidden assumptions** (each with a cheap test)
-  1. Artist output contains these defects → run the candidate patterns
-     report-only over existing Artist-built diffs.
-  2. Prose changes behaviour → a 5-prompt A/B through `evals/create`.
-  3. Enabling WCAG 2.2 checks is free → it is not; run `target-size` once on
-     `scripts/fixtures/clean.html` and one real project and count.
-  4. Switching axe to a tag set is neutral → it drops the best-practice rules
-     that run today; enable `target-size` per rule instead and diff the ids.
-  5. A keyboard pass is deterministic → run it 20 times on a fixture with a
-     dialog and measure flake.
-- **Failure modes** — cap exhaustion, so users learn to ignore "unmet" lists;
-  regex false positives leading to reflexive justifications; longer verify
-  rounds; false assurance ("Artist security-checked this" for a four-pattern
-  scan) blurring the hand-off to `security-auditor`; the smell list ageing as
-  `rel=noopener` already has; with `^1.0`, a dependency update changing guidance
-  and telemetry with no Artist release.
-- **Kill criteria** — baseline finds none of the defect classes (keep
-  recommendation 1 only); cap-hit rate rises materially or verify runtime more
-  than doubles; keyboard-pass flake over about 2% on fixtures; more than about
-  20% of sink findings are false positives; the prose pack shows no blind A/B
-  improvement.
-- **Cheaper alternatives** — F (do nothing) is defensible for B and C but not
-  for G. G alone is a very small change. The smallest useful slice is
-  recommendations 1–3 below.
+  1. Artist runs produce clones → count `new_components` in existing
+     `.artist/runs/*/reuse.json` and run `reuse-check --all` once per project.
+  2. A nearest-match hint changes behaviour → A/B five `evals/create` prompts
+     seeded with an inventoried near-fit.
+  3. The inventory is fresh at create time → compare the Components table with
+     `buildInventory` output.
+  4. A regex finds a prop-fed sink → seed 10 React and Vue variants and count
+     misses.
+- **Failure modes** — stale inventory hiding clones; variants bolted onto the
+  wrong component, growing its surface; cap pressure if anything new gates;
+  "component-secure" claimed from a regex scan.
+- **Kill criteria** — baseline finds no clones or near-duplicates (keep the bug
+  fixes only); the nearest match is wrong in more than about 30% of eval cases;
+  sink findings are over 20% false positives or miss over 20% of seeded
+  variants; cap-hit rate rises after any new gating finding.
+- **Cheaper alternatives** — F is defensible for C, D and E but not for the two
+  holes. The smallest useful slice is recommendations 1–4.
 
 ## Disputed
-- **Critic: "Drop simplicity as a rule or gate."** Softened, not dropped. Agreed
-  it cannot be a ninth rubric dimension (ARCH-PLUGIN-12) or a blended score
-  (ARCH-PLUGIN-40) and has no measurable definition of its own. Counter-evidence
-  that it need not vanish: Artist already measures its concrete proxies (new
-  components, new packages, near-duplicates; `skills/create/SKILL.md:68`,
-  `scripts/reuse-check.mjs:168-177`). Recommendation 6 names those as the
-  simplicity bar instead of inventing a new one.
-- **Critic: tracker "nothing in flight" UNPROVEN.** Resolved by root: every
-  ledger row read (`docs/plans/TRACKER.md:10-59`), all COMPLETE or CANCELLED.
-- **Critic: `CHANGELOG.md:6` Vue support unchecked.** Resolved by root: the line
-  was read and says Vue and Nuxt support in `inventory.mjs` and `reuse-check.mjs`.
-- Otherwise none. Root re-verified the critic's novel claims: `target-size`
-  metadata at the axe-core URL above; the justification path at
-  `scripts/reuse-check.mjs:53-58`; no plugin-dependency rule
-  (`plugin.rules.md:13` is the only `dependencies` rule).
+- **Critic: "Drop the URL check in favour of recommending linter rules."**
+  Accepted for React 19 and softened for the rest: the ladder prose still tells
+  builders to scheme-check URL props on Vue, older React and React Native,
+  because the React 19 guard does not cover them
+  (https://vuejs.org/guide/best-practices/security). No script check.
+- **Critic: "Drop the spread check."** Accepted as a check. Kept as one line of
+  guidance (spread typed pass-through props only, never a data object), since
+  the component is the owner's chosen security boundary.
+- **Critic: H's and the spread check's false-positive rates are predictions.**
+  Left as UNPROVEN; H goes into the baseline, not the slice.
+- Otherwise none. Root reproduced both holes, and confirmed
+  `scripts/design-doc.mjs:122` (schema guard) and
+  `scripts/review-html.mjs:67-78` (the `reuse.json` consumer).
 
 ## Recommendations
-1. **Fix the plugin's own supply chain first (independent, small).** Add an ARCH
-   rule for plugin dependencies. Document the `modern-web-guidance` telemetry
-   opt-out in the README beside the install steps. Decide exact pin versus
-   range. Confirm whether the plugin form calls the telemetry-sending CLI.
-2. **Baseline before any gate.** Seed fixtures with each defect class, run the
-   candidate checks report-only, and run them over existing Artist-built diffs.
-   The result decides whether recommendations 3–5 happen at all.
-3. **Merge observability into `create-craft-ceiling` recommendation 2.** One
-   `report.json` schema bump (ARCH-VERIFY-02) covering dark and focus captures,
-   `target-size` enabled per rule, and a keyboard pass (reachable, focus
-   visible, no trap). Report the new measurements as advisory for one release
-   before they can fail a run.
-4. **Security sinks: report, never self-clear.** Unsafe HTML sinks
-   (`dangerouslySetInnerHTML`, `v-html`, `innerHTML`) and `javascript:` URLs in
-   the diff are listed in `reuse.json` and `review.html` as "needs human
-   review". A justification never turns one into conforming. Put the step in
-   `create`, which writes the code, and recommend the target's own linter rule
-   as the durable fix. Amend ARCH-PLUGIN-18 and -24 together.
-5. **Trim the smell list.** Drop `target=_blank` rel from ARCH-PLUGIN-18 and
-   `optimise`.
-6. **Simplicity: name the existing proxies, add nothing.** State in `create`
-   that new components, new packages and near-duplicates are the simplicity
-   bar; no score, no dimension.
-7. **Guidance: point, do not copy.** At most about 40 lines on states, forms,
-   keyboard and long content, on demand, with the missing Vue/Nuxt section, and
-   only if the A/B shows an effect. Refer to `modern-web-guidance` for platform
-   detail instead of restating it.
-8. **Cut:** a component or layout kit (D), a security or simplicity rubric
-   dimension, switching axe to a tag set, and any new agent, skill or hook.
+1. **Fix the two diff-mode holes first, as a correctness fix.** Flag a changed
+   component file whose name is inventoried at a different path. Name
+   folder-index components by export or parent directory. Independent of
+   everything below.
+2. **Name the nearest existing component.** Each `new_components` item carries
+   `nearest`, computed with the existing fixed near-duplicate rule against the
+   Components table; nothing is shown when no match clears it. One amendment to
+   ARCH-VERIFY-22.
+3. **Add an "extend before new" ladder to `skills/create/SKILL.md`,** at most
+   10 lines and platform-neutral: reuse as is; add a variant; add a slot or
+   children; compose existing components; only then create. Prefer children
+   and slots over boolean flags. Read the inventory before building, not after.
+4. **Component security: report raw-HTML sinks, never self-clear.** A component
+   file containing `dangerouslySetInnerHTML`, `v-html` or `innerHTML` is listed
+   as "needs human review" in `reuse.json` and `review.html`; a justification
+   never turns it into conforming. Put the step in `create`. Recommend the
+   target's own linter rule as the durable fix. Amend ARCH-PLUGIN-18 and -24
+   together, and drop the obsolete `target=_blank` smell.
+5. **Baseline before anything further.** Count clones in existing run data and
+   try alternative H report-only.
+6. **No prop-surface limit and no gate on "dynamism".** At most an advisory
+   list under ARCH-PLUGIN-40, and only if the baseline shows a problem.
+7. **Defer:** per-component inventory facts (C), page-duplication detection
+   (D). **Reject:** schema-driven components (E), a component kit, a new rubric
+   dimension.
 
 ## Open questions
-- Which reading is meant: tighten what Artist generates in target projects, or
-  ship a kit inside the plugin? UNANSWERED. Assumed the first; the second is
-  alternative D and is not recommended.
-- May the candidate checks be run over the Gleam and Loost-Gallery diffs for
-  the baseline (recommendation 2)? UNANSWERED. Earlier permission covered run
-  scores only (`create-craft-ceiling.md:167-168`), so they were not read here.
-- `modern-web-guidance`: exact pin or keep `^1.0`? UNANSWERED. Recommended: keep
-  the range only if the telemetry opt-out is documented and a rule records the
-  exception.
-- Does the plugin form of `modern-web-guidance` send telemetry? UNPROVEN.
+- May existing run data in Gleam and Loost-Gallery (`.artist/runs/*/reuse.json`)
+  be read for the baseline, and `reuse-check --all` be run there? UNANSWERED.
+  Earlier permission covered run scores only (`create-craft-ceiling.md:167-168`).
+- Does "highly dynamic" mean composition and variants (assumed), or data- or
+  schema-driven rendering? UNANSWERED. The second is alternative E and is not
+  recommended.
+- Should a raw-HTML sink block `create` from finishing, or only be reported?
+  UNANSWERED. Recommended: report as "needs human review" without blocking, so
+  the 3-round cap is not put under more pressure.
 
 ## Next step
-`/craftsman:architect ui-robustness-security-bar --deep` (cross-cutting: four
-decided rules and two schemas), scoped to recommendations 1–2 first.
-Recommendation 3 should be architected together with `create-craft-ceiling`, not
-separately.
+`/craftsman:architect ui-robustness-security-bar` scoped to recommendations
+1–4; recommendation 1 can be planned on its own as a bug fix. `--deep` is not
+needed for the slice (one script, one rule amendment). The split-out dependency
+hygiene fix needs its own small `/architect --update`.
