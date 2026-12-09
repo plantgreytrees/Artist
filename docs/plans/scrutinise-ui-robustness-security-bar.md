@@ -6,7 +6,7 @@ parent: ui-robustness-security-bar
 children: []
 priority: P1
 classification: in-scope (fixes to merged units of docs/plans/ui-robustness-security-bar.md; decided ARCH-VERIFY-30, ARCH-PLUGIN-46)
-tracker_rows: [scrutinise-ui-robustness-security-bar#scrutinise-fixes, scrutinise-ui-robustness-security-bar#scrutinise-fixes-2, scrutinise-ui-robustness-security-bar#scrutinise-fixes-3, scrutinise-ui-robustness-security-bar#scrutinise-fixes-4, scrutinise-ui-robustness-security-bar#scrutinise-fixes-5]
+tracker_rows: [scrutinise-ui-robustness-security-bar#scrutinise-fixes, scrutinise-ui-robustness-security-bar#scrutinise-fixes-2, scrutinise-ui-robustness-security-bar#scrutinise-fixes-3, scrutinise-ui-robustness-security-bar#scrutinise-fixes-4, scrutinise-ui-robustness-security-bar#scrutinise-fixes-5, scrutinise-ui-robustness-security-bar#scrutinise-fixes-6]
 guards:
   blast_radius: done
   completeness_sweep: done
@@ -87,6 +87,19 @@ units:
       write: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs]
     arch: [ARCH-VERIFY-30, ARCH-VERIFY-05]
     tooling: { implementer: implementer, gates: [code-reviewer], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
+  - id: 6
+    scope_id: scrutinise-fixes-6
+    project: "."
+    depends_on: [scrutinise-fixes-5]
+    module: scripts/inventory.mjs (whole exported names), scripts/reuse-check.mjs (own-entry choice)
+    language: javascript (node ESM)
+    security: normal
+    scope:
+      read: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs, scripts/inventory.mjs, scripts/inventory.test.mjs]
+      docs: [docs/architecture/verify.rules.md]
+      write: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs, scripts/inventory.mjs, scripts/inventory.test.mjs]
+    arch: [ARCH-VERIFY-30, ARCH-VERIFY-05]
+    tooling: { implementer: implementer, gates: [code-reviewer], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
 ---
 
 # Scrutinise fixes: ui-robustness-security-bar
@@ -147,6 +160,15 @@ Round 5 (isolated scrutineer, range `937281f..4f33ab4`): 0 Critical, 2 Warning (
 - [ ] 5.1.1 **Architecture, Warning (ARCH-VERIFY-30 d; reopens `.craftsman/acceptance.md:212`).** `scripts/reuse-check.mjs:483-486`: round 4 takes a new component's props only from an inventory entry with exactly its name, so a file whose stem is not the component name loses props-based `duplicates` (`src/components/ui/pricing-card.tsx` exporting `PricingCard`; Nuxt `components/pricing/Card.vue`, inventoried as `PricingCard`). Fix: the entry is the one with the same name; else the same name ignoring case and `-`/`_`; else, in a `.vue` file, the one whose name ends with the stem. Another component of the same file is still never used. accept: failing-first tests for both inputs; the async `Stats` beside `Plan` test still passes.
 - [ ] 5.1.2 Full suite. accept: `node --test scripts/*.test.mjs` exit 0; no new dependency; nothing added under `scripts/fixtures/reuse/`; both sha256 pins and the clean fixture counts unchanged.
 
+## Round 6 tasks
+
+Round 6 (isolated scrutineer, range `937281f..dc898fc`): 0 Critical, 1 Warning (Correctness), 1 Suggestion, 1 criterion re-judged UNMET (`.craftsman/acceptance.md:252`, reopened). Round 5's task is merged (dc898fc). The Warning was introduced by round 5 and is fixed at its cause, which was a listed follow-up until now.
+
+### Unit 6: scrutinise-fixes-6
+
+- [ ] 6.1.1 **Correctness, Warning (ARCH-VERIFY-30 d; reopens `.craftsman/acceptance.md:252`).** `scripts/inventory.mjs:119` `exportedNames` cuts `PLAN_VARIANTS` down to `PLAN`; `scripts/reuse-check.mjs:489-493` then takes that entry (no props) as the own entry of `plan.tsx`, so the component loses its props-based `duplicates`. Fix: `exportedNames` matches a whole identifier only; the case-insensitive own-entry match prefers a name with a lowercase letter. accept: failing-first tests in `scripts/inventory.test.mjs` and `scripts/reuse-check.test.mjs` (`PLAN_VARIANTS`, an all-capitals `PLAN` constant, and `Button` beside `IconButton`).
+- [ ] 6.1.2 Full suite. accept: `node --test scripts/*.test.mjs` exit 0; no new dependency; nothing added under `scripts/fixtures/reuse/`; both sha256 pins and the clean fixture counts unchanged.
+
 ## Follow-ups (not driven by this plan)
 
 - `FUNCTION_VALUE` allows one level of nested parentheses in arrow parameters, so `export const NAV = ({ a = f(g(1)) }) => null` is not counted. All-capitals component names with such parameters are rare.
@@ -159,7 +181,7 @@ Round 5 (isolated scrutineer, range `937281f..4f33ab4`): 0 Critical, 2 Warning (
 - `<component v-bind="{ is: kind }" />` is not listed in `dynamic_render`. Outside the literal scope of ARCH-VERIFY-30 (f).
 
 - Regex-literal-aware masking: `const re = /'/; el.innerHTML = x; const s = 'a';` hides the sink. Rare in ordinary code.
-- `scripts/inventory.mjs:119` `exportedNames` has the same SCREAMING_CASE truncation (it yields both `CARD` and `Card`). Outside this plan's write scope.
+- `scripts/inventory.mjs:119` `exportedNames` has the same SCREAMING_CASE truncation (it yields both `CARD` and `Card`). Driven in round 6 (task 6.1.1). A whole all-capitals constant (`export const SIZES = [1, 2]`) is still inventoried as a component.
 - `design-system audit` writes `html_sinks` and `dynamic_render` but `consistency.md` has no heading for them. No rule requires it (ARCH-PLUGIN-45 binds create and optimise only).
 
 ## Verification background
