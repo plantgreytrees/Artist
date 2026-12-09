@@ -1170,9 +1170,9 @@ test("static imports, literal dynamic imports and a plain <component> are not dy
   for (const [path, content] of table) assert.deepEqual(dynOf(path, content), [], path);
 });
 
-test("the review lists skip token files, DESIGN.md, JSON and docs/design, and exist empty in every mode", () => {
+test("the review lists skip DESIGN.md, JSON and docs/design, and exist empty in every mode", () => {
   const sink = "el.innerHTML = x;\nconst m = import(p);\n";
-  for (const path of ["src/styles/tokens.css", "DESIGN.md", "data/x.json", "docs/design/snippet.ts", "notes.md"]) {
+  for (const path of ["DESIGN.md", "data/x.json", "docs/design/snippet.ts", "notes.md"]) {
     const r = review(path, path.endsWith(".json") ? "{}" : sink);
     assert.deepEqual([r.html_sinks, r.dynamic_render], [[], []], path);
   }
@@ -1233,4 +1233,113 @@ test("CLI: a change whose only finding is a sink exits 0 and still lists it", ()
   assert.equal(j.unjustified, 0);
   assert.deepEqual(j.html_sinks, [{ value: ".innerHTML =", file: "src/x.ts", line: 1 }]);
   assert.deepEqual(j.dynamic_render, [{ value: "import(", file: "src/x.ts", line: 2 }]);
+});
+
+// ---- scrutinise round 1 ----
+test("a quote or glob in JSX text never hides a sink on the same line", () => {
+  const SINK = [["dangerouslySetInnerHTML", 1]];
+  const formatted =
+    "export function A({ body }) {\n  return (\n    <p>\n      It's here: <span dangerouslySetInnerHTML={{ __html: render(body, 'inline') }} />\n    </p>\n  );\n}\n";
+  assert.deepEqual(sinksOf("src/a.tsx", formatted), [["dangerouslySetInnerHTML", 4]]);
+  assert.deepEqual(sinksOf("src/b.tsx", "<p>Don't <b dangerouslySetInnerHTML={{__html: x}} /> isn't it</p>\n"), SINK);
+  assert.deepEqual(
+    sinksOf("src/c.jsx", '<p>5" screen <i dangerouslySetInnerHTML={{__html: h}} /> and 7" too</p>\n'),
+    SINK,
+  );
+  assert.deepEqual(
+    sinksOf("src/d.tsx", "<p>match src/*.ts <i dangerouslySetInnerHTML={{__html: h}} /> {/* note */}</p>\n"),
+    SINK,
+  );
+  assert.deepEqual(
+    sinksOf("src/e.tsx", "<p>all of src/**/*.ts</p>\n<i dangerouslySetInnerHTML={{__html: h}} />\n{/* x */}\n"),
+    [["dangerouslySetInnerHTML", 2]],
+  );
+});
+
+test("strings in operand position are still masked", () => {
+  const quiet = [
+    "const a = 'el.innerHTML = x';\n",
+    'call("v-html", "dangerouslySetInnerHTML");\n',
+    "const o = { k: 'v-html', l: ['{@html x}'] };\n",
+    "function f() {\n  return 'el.outerHTML = x';\n}\n",
+    "const t = cond ? 'v-html' : \"insertAdjacentHTML(\";\n",
+    "switch (k) {\n  case 'v-html':\n    break;\n}\n",
+    "const m = a + 'v-html' || 'v-html';\n",
+    "x = typeof y === 'v-html';\n",
+    "const list = [\n  'v-html',\n  \"dangerouslySetInnerHTML\",\n];\n",
+    "foo(a /* el.innerHTML = x */);\n",
+    "const n = 1; /* v-html */\n",
+  ];
+  for (const src of quiet) assert.deepEqual(sinksOf("src/q.ts", src), [], src);
+  assert.deepEqual(sinksOf("src/r.tsx", "<a title=\"v-html\" className='v-html'>x</a>\n"), []);
+});
+
+test("an index file is named by its component, not by a leading constant export", () => {
+  const src =
+    'export const CARD_SIZES = ["sm", "lg"] as const;\nexport const VARIANTS = 2;\nexport function Card() { return null; }\n';
+  const files = [{ path: "src/components/Card/index.tsx", content: src }];
+  const r = checkReuse({ designMd, files, justifications: { Card: "new card" } });
+  assert.deepEqual(
+    r.new_components.map((x) => [x.name, x.justified]),
+    [["Card", true]],
+  );
+  assert.equal(r.unjustified, 0);
+  // an all-capitals component falls back to its folder name
+  const faq = checkReuse({
+    designMd,
+    files: [{ path: "src/components/FAQ/index.tsx", content: "export function FAQ() { return null; }\n" }],
+  });
+  assert.deepEqual(
+    faq.new_components.map((x) => x.name),
+    ["FAQ"],
+  );
+  // outside components/, a SCREAMING_CASE constant is not a truncated component name
+  const page = checkReuse({
+    designMd,
+    files: [
+      {
+        path: "src/widgets/Thing.tsx",
+        content: "export const MAX_ROWS = 3;\nexport function Thing() { return null; }\n",
+      },
+    ],
+  });
+  assert.deepEqual(
+    page.new_components.map((x) => x.name),
+    ["Thing"],
+  );
+});
+
+test("a registry file under the components path is reported as a new component", () => {
+  const src = "import { ChartPanel } from './ChartPanel';\nexport const PANELS = { chart: ChartPanel };\n";
+  const r = checkReuse({ designMd, files: [{ path: "src/components/panels/registry.ts", content: src }] });
+  assert.deepEqual(
+    r.new_components.map((x) => [x.name, x.file, x.justified]),
+    [["registry", "src/components/panels/registry.ts", false]],
+  );
+  assert.equal(r.unjustified, 1);
+});
+
+test("the :is shorthand without a value is a dynamic-render site", () => {
+  assert.deepEqual(dynOf("src/a.vue", "<template>\n  <component :is />\n</template>\n"), [["<component :is", 2]]);
+  assert.deepEqual(dynOf("src/b.vue", "<template>\n  <component\n    v-bind:is\n  >x</component>\n</template>\n"), [
+    ["<component v-bind:is", 2],
+  ]);
+  assert.deepEqual(dynOf("src/c.vue", '<template>\n  <component :island="x" />\n</template>\n'), []);
+});
+
+test("a declared token file is scanned for the review lists, and for nothing else", () => {
+  const sink = "el.innerHTML = x;\nconst m = import(p);\n";
+  const css = review("src/styles/tokens.css", sink);
+  assert.deepEqual(css.html_sinks, [{ value: ".innerHTML =", file: "src/styles/tokens.css", line: 1 }]);
+  assert.deepEqual(css.dynamic_render, [{ value: "import(", file: "src/styles/tokens.css", line: 2 }]);
+  const md = designMd.replace(
+    "- token files: src/styles/tokens.css",
+    "- token files: src/styles/tokens.css, src/theme.ts",
+  );
+  assert.notEqual(md, designMd);
+  const files = [{ path: "src/theme.ts", content: "export const c = '#123456';\nel.innerHTML = c;\n" }];
+  const r = checkReuse({ designMd: md, files });
+  assert.deepEqual(r.html_sinks, [{ value: ".innerHTML =", file: "src/theme.ts", line: 2 }]);
+  assert.deepEqual(r.raw_colours, []);
+  assert.equal(r.unjustified, 0);
 });

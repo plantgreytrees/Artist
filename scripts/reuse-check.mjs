@@ -170,7 +170,14 @@ const ratio = (conforming, items) => {
 // - in .vue/.svelte/.html only <script> and <style> bodies are code; the rest is markup, where
 //   only a closed `<!-- -->` is blanked (attribute values can hold code, `//` and `/*` are text);
 // - a comment or template literal that never closes blanks nothing;
-// - a quote opens a string only when it closes on the same line; `${…}` stays code.
+// - a quote opens a string only where a value can start and when it closes on the same line;
+//   `/*` opens a comment only when it does not follow a word character or `*` (a glob in text);
+//   `${…}` stays code.
+const VALUE_KEYWORDS = new Set(
+  "return case typeof in of else throw new void delete await yield import from export default extends as instanceof do".split(
+    " ",
+  ),
+);
 function maskCode(text, path) {
   const out = text.split("");
   const n = text.length;
@@ -190,6 +197,19 @@ function maskCode(text, path) {
   const span = (i, close, opener) => {
     const e = text.indexOf(close, i + opener);
     return e < 0 ? i + opener : blank(i, e + close.length);
+  };
+  // A quote starts a string only where a value can start: at the start of a line, or after an
+  // operator, an opening bracket, a comma or a keyword. After a word, `)`, `>` or `}` it is text
+  // (the apostrophe of `It's` in JSX), so it masks nothing.
+  const operand = (i) => {
+    let j = i - 1;
+    while (j >= 0 && (text[j] === " " || text[j] === "\t")) j--;
+    if (j < 0 || text[j] === "\n") return true;
+    if ("=(,:[{?+-*/%!&|<~^;".includes(text[j])) return true;
+    if (!/\w/.test(text[j])) return false;
+    let s = j;
+    while (s > 0 && /[\w$]/.test(text[s - 1])) s--;
+    return VALUE_KEYWORDS.has(text.slice(s, j + 1));
   };
   const open = []; // brace depth at each unclosed `${`
   let depth = 0;
@@ -211,8 +231,8 @@ function maskCode(text, path) {
     else if (c === "/" && text[i + 1] === "/" && text[i - 1] !== ":") {
       const e = text.indexOf("\n", i);
       i = blank(i, e < 0 ? n : e);
-    } else if (c === "/" && text[i + 1] === "*") i = span(i, "*/", 2);
-    else if (c === '"' || c === "'") {
+    } else if (c === "/" && text[i + 1] === "*" && !/[\w*]/.test(text[i - 1] ?? "")) i = span(i, "*/", 2);
+    else if ((c === '"' || c === "'") && operand(i)) {
       let j = i + 1;
       while (j < n && text[j] !== c && text[j] !== "\n") j += text[j] === "\\" ? 2 : 1;
       i = text[j] === c ? blank(i + 1, j) + 1 : i + 1;
@@ -240,7 +260,7 @@ const HTML_SINKS = [
   [/\binsertAdjacentHTML\s*\(/g, "insertAdjacentHTML("],
 ];
 const DYNAMIC_RENDER = [
-  [/<component\b(?:[^>"']|"[^"]*"|'[^']*')*?(?<![\w-])(:is|v-bind:is)\s*=/gi, (m) => `<component ${m[1]}`],
+  [/<component\b(?:[^>"']|"[^"]*"|'[^']*')*?(?<![\w-])(:is|v-bind:is)(?=\s*=|\s|\/?>)/gi, (m) => `<component ${m[1]}`],
   [/<svelte:component\b/g, "<svelte:component"],
   [/\bresolveDynamicComponent\s*\(/g, "resolveDynamicComponent("],
   // import(…) is dynamic unless its argument is one string literal (masked: an empty pair of quotes)
@@ -257,10 +277,13 @@ function reviewSites(masked, patterns) {
 const ROUTE_FILES = /^(page|layout|template|loading|error|not-found|route|default|_layout|_app|_document|index)\./;
 
 // The first identifier an index file declares and exports; re-exports (`export … from`) name nothing.
+// A whole PascalCase identifier: it has a lowercase letter and does not run on into `_` or `$`,
+// so `CARD_SIZES` and `VARIANTS` are not component names.
+const PASCAL = String.raw`(?=[A-Za-z0-9]*[a-z])[A-Z][A-Za-z0-9]*(?![\w$])`;
 const EXPORTED_NAME = [
-  /export\s+(?:default\s+)?(?:async\s+)?(?:function|const|class)\s+([A-Z][A-Za-z0-9]*)/g,
-  /export\s+default\s+([A-Z][A-Za-z0-9]*)\s*;?\s*$/gm,
-  /export\s*\{\s*([A-Z][A-Za-z0-9]*)\b[^}]*\}(?!\s*from\b)/g,
+  new RegExp(String.raw`export\s+(?:default\s+)?(?:async\s+)?(?:function|const|class)\s+(${PASCAL})`, "g"),
+  new RegExp(String.raw`export\s+default\s+(${PASCAL})\s*;?\s*$`, "gm"),
+  new RegExp(String.raw`export\s*\{\s*(${PASCAL})[^}]*\}(?!\s*from\b)`, "g"),
 ];
 function indexName(p, content) {
   let first = null;
@@ -368,11 +391,20 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
     } else if (/(^|\/)components\//.test(p) && /\.[jt]sx?$|\.vue$|\.svelte$/.test(base)) {
       if (!compPaths.has(p)) addComponent(stem === "index" ? indexName(p, f.content) : stem, p, 1);
     } else if (/\.[jt]sx$/.test(base) && !ROUTE_FILES.test(base)) {
-      const re = /export\s+(?:default\s+)?(?:function|const|class)\s+([A-Z][A-Za-z0-9]*)/g;
+      const re = /export\s+(?:default\s+)?(?:function|const|class)\s+([A-Z][A-Za-z0-9]*)(?![\w$])/g;
       for (const m of f.content.matchAll(re)) addComponent(m[1], p, lineOf(f.content, m.index));
     }
 
-    if (isTokenFile(tokFiles, p) || !SCAN_EXT.test(p)) continue;
+    if (!SCAN_EXT.test(p)) continue;
+    // The review lists are report-only, so a declared token file is scanned for them too.
+    const masked = maskCode(f.content, p);
+    for (const [list, patterns] of [
+      [res.html_sinks, HTML_SINKS],
+      [res.dynamic_render, DYNAMIC_RENDER],
+    ])
+      for (const h of reviewSites(masked, patterns))
+        list.push({ value: h.value, file: p, line: lineOf(f.content, h.index) });
+    if (isTokenFile(tokFiles, p)) continue;
     const seen = new Set();
     const report = (list, hits, key) => {
       for (const h of hits) {
@@ -382,13 +414,6 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
         list.push(justify({ value: h.value, file: p, line: lineOf(f.content, h.index) }, justifications));
       }
     };
-    const masked = maskCode(f.content, p);
-    for (const [list, patterns] of [
-      [res.html_sinks, HTML_SINKS],
-      [res.dynamic_render, DYNAMIC_RENDER],
-    ])
-      for (const h of reviewSites(masked, patterns))
-        list.push({ value: h.value, file: p, line: lineOf(f.content, h.index) });
     report(res.raw_colours, colours(f.content), "c");
     report(res.raw_spacing, scanSpacing(f.content, scale.spacing), "s");
     report(res.raw_motion, scanMotion(f.content, scale.motion), "m");

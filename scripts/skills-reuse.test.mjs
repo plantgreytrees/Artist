@@ -98,7 +98,7 @@ test("registry.md states every rule of the registry pattern", () => {
     /Validate the data at the boundary with the project's installed schema library when there is one/,
     /Do not add a library/,
     /extend it\. Do not add a second dispatch/,
-    /counts as a component for reuse-check/,
+    /Keep the registry file under the project's components path\. There a registry file counts as a component for reuse-check/,
     /`dynamic_render`/,
     /human review/,
   ])
