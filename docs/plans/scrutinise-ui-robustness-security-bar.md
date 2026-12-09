@@ -6,7 +6,7 @@ parent: ui-robustness-security-bar
 children: []
 priority: P1
 classification: in-scope (fixes to merged units of docs/plans/ui-robustness-security-bar.md; decided ARCH-VERIFY-30, ARCH-PLUGIN-46)
-tracker_rows: [scrutinise-ui-robustness-security-bar#scrutinise-fixes, scrutinise-ui-robustness-security-bar#scrutinise-fixes-2, scrutinise-ui-robustness-security-bar#scrutinise-fixes-3, scrutinise-ui-robustness-security-bar#scrutinise-fixes-4]
+tracker_rows: [scrutinise-ui-robustness-security-bar#scrutinise-fixes, scrutinise-ui-robustness-security-bar#scrutinise-fixes-2, scrutinise-ui-robustness-security-bar#scrutinise-fixes-3, scrutinise-ui-robustness-security-bar#scrutinise-fixes-4, scrutinise-ui-robustness-security-bar#scrutinise-fixes-5]
 guards:
   blast_radius: done
   completeness_sweep: done
@@ -74,6 +74,19 @@ units:
       write: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs, scripts/inventory.mjs, scripts/inventory.test.mjs]
     arch: [ARCH-VERIFY-30, ARCH-VERIFY-05]
     tooling: { implementer: implementer, gates: [code-reviewer], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
+  - id: 5
+    scope_id: scrutinise-fixes-5
+    project: "."
+    depends_on: [scrutinise-fixes-4]
+    module: scripts/reuse-check.mjs (which inventory entry a new component's props come from)
+    language: javascript (node ESM)
+    security: normal
+    scope:
+      read: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs]
+      docs: [docs/architecture/verify.rules.md]
+      write: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs]
+    arch: [ARCH-VERIFY-30, ARCH-VERIFY-05]
+    tooling: { implementer: implementer, gates: [code-reviewer], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
 ---
 
 # Scrutinise fixes: ui-robustness-security-bar
@@ -125,7 +138,18 @@ Round 4 (isolated scrutineer, range `937281f..d7ea233`): 0 Critical, 1 Warning (
 - [ ] 4.1.2 **Suggestion taken.** `scripts/reuse-check.mjs:302`: a parenthesised initialiser counts as a function only when `=>` follows it, so `export const SIZES = (cond ? 1 : 2)` is not a component. accept: negative test.
 - [ ] 4.1.3 Full suite. accept: `node --test scripts/*.test.mjs` exit 0; no new dependency; nothing added under `scripts/fixtures/reuse/`; both sha256 pins and the clean fixture counts unchanged.
 
+## Round 5 tasks
+
+Round 5 (isolated scrutineer, range `937281f..4f33ab4`): 0 Critical, 2 Warning (1 Architecture, 1 Test-coverage), 1 Suggestion, 1 criterion re-judged UNMET (`.craftsman/acceptance.md:212`, reopened). Round 4's tasks are merged (4f33ab4). The Warning was introduced by round 4.
+
+### Unit 5: scrutinise-fixes-5
+
+- [ ] 5.1.1 **Architecture, Warning (ARCH-VERIFY-30 d; reopens `.craftsman/acceptance.md:212`).** `scripts/reuse-check.mjs:483-486`: round 4 takes a new component's props only from an inventory entry with exactly its name, so a file whose stem is not the component name loses props-based `duplicates` (`src/components/ui/pricing-card.tsx` exporting `PricingCard`; Nuxt `components/pricing/Card.vue`, inventoried as `PricingCard`). Fix: the entry is the one with the same name; else the same name ignoring case and `-`/`_`; else, in a `.vue` file, the one whose name ends with the stem. Another component of the same file is still never used. accept: failing-first tests for both inputs; the async `Stats` beside `Plan` test still passes.
+- [ ] 5.1.2 Full suite. accept: `node --test scripts/*.test.mjs` exit 0; no new dependency; nothing added under `scripts/fixtures/reuse/`; both sha256 pins and the clean fixture counts unchanged.
+
 ## Follow-ups (not driven by this plan)
+
+- `FUNCTION_VALUE` allows one level of nested parentheses in arrow parameters, so `export const NAV = ({ a = f(g(1)) }) => null` is not counted. All-capitals component names with such parameters are rare.
 
 - The closing backtick of a multi-line template literal is read as an opener on its own line, so code between it and another backtick on that line is blanked (`` `; el.innerHTML = h; const b = `x`; ``). Rare in formatted code, where the closing backtick ends its line. A `/*` in the body of a multi-line template literal can open a comment that runs to a later `*/`.
 
