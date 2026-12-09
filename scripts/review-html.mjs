@@ -89,7 +89,33 @@ function reuseSection(reuse) {
       return `<h3>${t}</h3>${items.length ? `<ul>${li}</ul>` : "<p>None.</p>"}`;
     })
     .join("");
-  return `<section><h2>Reuse findings</h2><p>Unjustified: ${esc(reuse.unjustified ?? 0)}</p>${rows}</section>`;
+  return `<section><h2>Reuse findings</h2><p>Unjustified: ${esc(reuse.unjustified ?? 0)}</p>${rows}${reviewLists(reuse)}</section>`;
+}
+
+// ARCH-VERIFY-31: raw-HTML sinks and dynamic-render sites are listed for a person to check.
+// They carry no state (never justified or conforming) and never enter the verdict.
+const REVIEW_LISTS = [
+  ["html_sinks", "raw-HTML sink"],
+  ["dynamic_render", "dynamic render"],
+];
+const listOf = (reuse, key) =>
+  (Array.isArray(reuse?.[key]) ? reuse[key] : []).filter((it) => it && typeof it === "object");
+
+function reviewLists(reuse) {
+  if (!REVIEW_LISTS.some(([k]) => reuse[k] !== undefined)) return "";
+  const li = REVIEW_LISTS.flatMap(([k, kind]) =>
+    listOf(reuse, k).map(
+      (it) =>
+        `<li><code>${esc(it.value)}</code>${it.file ? ` <small>${esc(it.file)}:${esc(it.line)}</small>` : ""} ${kind}</li>`,
+    ),
+  ).join("");
+  return `<h3>Needs human review</h3><p>Found by a text scan and listed for a person to check. A reason in justifications.json does not clear these, and an empty list is not proof that a component is safe.</p>${li ? `<ul>${li}</ul>` : "<p>None.</p>"}`;
+}
+
+function sinkWarning(reuse) {
+  const n = listOf(reuse, "html_sinks").length;
+  if (!n) return "";
+  return ` <span class="warn">Warning: ${n} raw-HTML sink${n === 1 ? " needs" : "s need"} human review (see Reuse findings).</span>`;
 }
 
 function tokenSection(d) {
@@ -146,7 +172,7 @@ export function renderReview({ rounds, tokenDiff, outDir }) {
     )
     .join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Review: ${esc(rep.url)}</title><style>${CSS}</style></head><body>
-<header><h1>Design review</h1><p>URL: ${esc(rep.url)}<br>Time: ${esc(rep.generated_at)}<br>Final verdict: <strong>${verdict}</strong></p></header>
+<header><h1>Design review</h1><p>URL: ${esc(rep.url)}<br>Time: ${esc(rep.generated_at)}<br>Final verdict: <strong>${verdict}</strong>${verdict === "PASS" ? sinkWarning(reuse) : ""}</p></header>
 <section><h2>Before / after</h2>${cmp || "<p>No screenshots.</p>"}</section>
 <section><h2>Rubric</h2>${rounds.map((r, i) => rubric(r, i + 1)).join("")}</section>
 <section><h2>Accessibility (axe)</h2><p>Critical ${esc(axe.critical ?? 0)}, serious ${esc(axe.serious ?? 0)}, moderate ${esc(axe.moderate ?? 0)}, minor ${esc(axe.minor ?? 0)}</p>${vio ? `<table><thead><tr><th>Rule</th><th>Impact</th><th>Help</th><th>Nodes</th><th>Breakpoints</th><th>Elements</th></tr></thead><tbody>${vio}</tbody></table>` : "<p>No violations.</p>"}</section>
@@ -169,7 +195,12 @@ function main(argv) {
     const list = Array.isArray(spec) ? spec : spec.rounds;
     const outDir = argv[oi + 1];
     const rounds = list.map((r) =>
-      loadRound(r.runDir, { scores: r.scores, critique: r.critique, isolated: r.isolated, isolationReason: r.isolationReason }),
+      loadRound(r.runDir, {
+        scores: r.scores,
+        critique: r.critique,
+        isolated: r.isolated,
+        isolationReason: r.isolationReason,
+      }),
     );
     writeFileSync(join(outDir, "review.html"), renderReview({ rounds, tokenDiff: spec.tokenDiff, outDir }));
   } else if (argv[0]) {
