@@ -23,6 +23,15 @@ Load this for web stacks. Reuse first: check the DESIGN.md Components, Layouts a
 - Add a new shadcn component only with a justification line; keep it under the project's components path and inventory it via a proposal.
 - Keep Radix semantics and focus handling intact when restyling.
 
+## Component security
+
+These cover the component only. App-level security (auth, secrets, headers, dependencies) is out of scope here.
+
+- No raw-HTML sink fed by a prop. Never pass a prop, a fetched value or user input to `dangerouslySetInnerHTML`, `v-html`, `{@html ...}`, `innerHTML`, `outerHTML` or `insertAdjacentHTML`. Render text. If markup is required, sanitise it in one place with a sanitiser the project already has, and report the site for human review.
+- URL-bearing props (`href`, `src`, `action`, `formAction`) are scheme-checked where the framework does not do it. When the value comes from a prop or from data, allow only relative URLs and the schemes you expect (`https:`, `http:`, `mailto:`, `tel:`); reject `javascript:` and `data:`. Do not assume the framework blocks them unless you have checked the installed version.
+- Spread only typed pass-through props, never a data object. `{...rest}` is fine when `rest` is typed as the element's own attributes. An API response, a CMS block or URL parameters are never spread onto a component or element: pick the fields by name.
+- The lasting control is the project's own linter: `react/no-danger`, `vue/no-v-html`, `svelte/no-at-html-tags`. Recommend the rule; do not install a plugin unasked.
+
 ## Installed packages
 Use the package that covers the need: chart.js for charts, the installed icon set for icons, the installed animation or date library where present.
 

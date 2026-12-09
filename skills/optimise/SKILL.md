@@ -42,6 +42,8 @@ It checks the git diff plus untracked files and writes `reuse.json`. Exit 0 mean
 ## Security smells
 
 - `dangerouslySetInnerHTML`, `v-html`: replace with text rendering, or flag if the content must be sanitised and hand the review to `security-auditor`.
+- `html_sinks` and `dynamic_render` in `reuse.json` (Loop step 7): Report every item (value, file and line) to the user as needing human review. A justification never clears one. These items do not block the loop. Never describe a component as secure because these lists are empty or short: they come from a text scan, which can miss a sink. Recommend the project's own linter as the lasting control (for example `react/no-danger`, `vue/no-v-html`).
+- When you change a component, follow the Component security section of the platform reference ([web](../create/references/web.md) or [mobile](../create/references/mobile.md)).
 - `target="_blank"` links: add `rel="noopener noreferrer"`.
 - Secrets in client code (keys, tokens in bundles or `NEXT_PUBLIC_*`/`EXPO_PUBLIC_*`): flag, do not copy the value into output, recommend moving it server-side and rotating.
 
