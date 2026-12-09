@@ -52,4 +52,4 @@ Whoever controls the data chooses which module loads and which props, handlers a
 
 ## What the checks see
 
-A registry file counts as a component for reuse-check: a new one needs a reason like any other new component. A dynamic-render site in it (a dynamic component tag, an import whose argument is not a string literal) is listed in `dynamic_render` of `reuse.json` and reported to the user for human review. A reason in `justifications.json` does not clear it.
+Keep the registry file under the project's components path. There a registry file counts as a component for reuse-check: a new one is reported and needs a reason like any other new component. Outside that path reuse-check does not count it. A dynamic-render site in it (a dynamic component tag, an import whose argument is not a string literal) is listed in `dynamic_render` of `reuse.json` and reported to the user for human review. A reason in `justifications.json` does not clear it.
