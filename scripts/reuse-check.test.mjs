@@ -1589,6 +1589,57 @@ test("a .vue component file is named by its inventory entry, for moves, clones a
   }
 });
 
+const NUXT_SFC =
+  '<script setup lang="ts">\ndefineProps<{ title: string; price: string }>()\n</script>\n<template><div /></template>\n';
+const nuxtMd = withComponents("| name | path | use |", ["| PricingCard | components/PricingCard.vue | pricing |"]);
+
+test("context files name a Nuxt component and are never scanned themselves", () => {
+  const files = [{ path: "components/pricing/Card.vue", content: NUXT_SFC }];
+  const context = [{ path: "package.json", content: '{"dependencies":{"nuxt":"3","left-pad":"1"}}' }];
+  const moved = checkReuse({ designMd: nuxtMd, files, context, exists: () => false });
+  assert.deepEqual(moved.new_components, []);
+  assert.deepEqual(moved.new_packages, []);
+  assert.equal(moved.unjustified, 0);
+  const cloned = checkReuse({
+    designMd: nuxtMd,
+    files,
+    context,
+    exists: () => true,
+    justifications: { PricingCard: "x" },
+  });
+  assert.deepEqual(
+    cloned.new_components.map((x) => [x.name, x.duplicates, x.justified]),
+    [["PricingCard", ["PricingCard"], true]],
+  );
+  // without the context the app is not known to be Nuxt
+  const bare = checkReuse({ designMd: nuxtMd, files, exists: () => false });
+  assert.deepEqual(
+    bare.new_components.map((x) => x.name),
+    ["Card"],
+  );
+});
+
+test("CLI, diff mode: an unchanged package.json still names a Nuxt component", () => {
+  const p = mkdtempSync(join(tmpdir(), "nuxt-diff-"));
+  const git = (...args) => spawnSync("git", ["-C", p, ...args], { encoding: "utf8" });
+  git("init", "-q");
+  writeFileSync(join(p, "DESIGN.md"), nuxtMd);
+  writeFileSync(join(p, "package.json"), '{"dependencies":{"nuxt":"3","left-pad":"1"}}');
+  git("add", "DESIGN.md", "package.json");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
+  spawnSync("mkdir", ["-p", join(p, "components/pricing")]);
+  writeFileSync(join(p, "components/pricing/Card.vue"), NUXT_SFC);
+  const out = mkdtempSync(join(tmpdir(), "reuse-"));
+  const res = spawnSync(process.execPath, [join(here, "reuse-check.mjs"), "--project", p, "--run", out], {
+    encoding: "utf8",
+  });
+  // the inventoried components/PricingCard.vue is not on disk, so this is a move
+  assert.equal(res.status, 0, res.stderr);
+  const j = JSON.parse(readFileSync(join(out, "reuse.json"), "utf8"));
+  assert.deepEqual(j.new_components, []);
+  assert.deepEqual(j.new_packages, []);
+});
+
 test("a parenthesised value is a function only when an arrow follows it", () => {
   const src = [
     "export const SIZES = (typeof window === 'undefined' ? 1 : 2);",
