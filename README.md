@@ -31,6 +31,12 @@ claude plugin install artist@artist-marketplace
 
 Reuse first: existing components, layouts, colours and installed npm packages come before anything new. Anything new, including a new dependency, needs a one-line justification and is proposed as an inventory or token addition.
 
+Extend before new: before creating a component, `create` and `optimise` try, in order, to reuse an inventoried component as it is, add a variant, add a slot or children, compose existing components, and render from an existing kind list, field schema or column definition through a registry (`skills/create/references/registry.md`). Only then do they create one. This order covers how components are built; page and layout composition, type, colour and motion stay free.
+
+`reuse-check.mjs` also catches clones: a changed component whose name is already inventoried at another path that still exists is reported as new, and each new component lists the inventoried components it duplicates (same name, or at least 80% of its props shared).
+
+Two lists in `reuse.json` are report-only: `html_sinks` (`dangerouslySetInnerHTML`, `v-html`, `{@html}`, `innerHTML`, `outerHTML`, `insertAdjacentHTML`) and `dynamic_render` (dynamic component tags and imports whose argument is not a string literal). They are shown under "Needs human review" in `review.html` and reported by `create` and `optimise`. They are never counted as unjustified, a justification does not clear them, and they do not change the exit code or the verdict. They come from a text scan, so an empty list is not proof that a component is safe.
+
 ## Theming and white-labelling
 
 `DESIGN.md` is format 2: Primitives (palette and scales), Semantic tokens mapped to CSS variables or theme keys, and Themes with one set per brand, each with light and dark values. Components use semantic tokens only, so adding a brand means adding a theme set, never new literals. On web, switch brands with `[data-theme]` / `[data-brand]` attributes; on React Native, use one theme object per brand with `useColorScheme`. Every animation uses the Motion tokens and has a reduced-motion fallback.
@@ -41,7 +47,7 @@ Variables first: tokens are CSS variables (Tailwind v4 `@theme` blocks, read as 
 
 ## Keeping the design consistent
 
-`design-system init` and `audit` run `scripts/inventory.mjs`, which regenerates the Components (props, variants), Layouts, Schemas and Packages inventory in `DESIGN.md` between the `artist:inventory` markers. `audit` also runs `reuse-check.mjs --all` and writes `docs/design/consistency.md`, grouped by category (raw colours, off-scale spacing, raw motion, missing reduced-motion fallbacks, near-duplicate components, stale inventory entries, new components and packages), each item with `file:line` and a suggested fix. `reuse.json` (schema 3) gives a uniformity ratio per category, `{conforming, justified, unjustified, total}`, for colours, spacing, motion, reduced motion, component tokens and component API; `consistency.md` and `design-system.html` copy these four numbers as written and never blend them into a total score. Off-token Tailwind classes and prop synonyms are listed separately as advisory and not counted. A format-1 `DESIGN.md` is migrated by `init`.
+`design-system init` and `audit` run `scripts/inventory.mjs`, which regenerates the Components (props, variants), Layouts, Schemas and Packages inventory in `DESIGN.md` between the `artist:inventory` markers. `audit` also runs `reuse-check.mjs --all` and writes `docs/design/consistency.md`, grouped by category (raw colours, off-scale spacing, raw motion, missing reduced-motion fallbacks, near-duplicate components, stale inventory entries, new components and packages), each item with `file:line` and a suggested fix. `reuse.json` (schema 4) gives a uniformity ratio per category, `{conforming, justified, unjustified, total}`, for colours, spacing, motion, reduced motion, component tokens and component API; `consistency.md` and `design-system.html` copy these four numbers as written and never blend them into a total score. Off-token Tailwind classes and prop synonyms are listed separately as advisory and not counted. A format-1 `DESIGN.md` is migrated by `init`.
 
 ### Vue and Nuxt
 
