@@ -552,7 +552,10 @@ test("a token files directory entry is read like reuse-check reads it (custom --
     mkdirSync(join(dir, "tailwind-v4/themes"), { recursive: true });
     writeFileSync(join(dir, "tailwind-v4/themes/theme.css"), twCss.replace("--spacing: 0.25rem", "--spacing: 8px"));
     rmSync(join(dir, "tailwind-v4/theme.css"));
-    const md = readFileSync(join(TW, "DESIGN.md"), "utf8").replace("- token files: tailwind-v4/theme.css", `- token files: ${entry}`);
+    const md = readFileSync(join(TW, "DESIGN.md"), "utf8").replace(
+      "- token files: tailwind-v4/theme.css",
+      `- token files: ${entry}`,
+    );
     writeFileSync(join(dir, "DESIGN.md"), md + "\n<!-- artist:inventory:start -->\n<!-- artist:inventory:end -->\n");
     const r = run(dir);
     assert.equal(r.status, 0, r.stderr);
@@ -565,12 +568,31 @@ test("a token files directory entry is read like reuse-check reads it (custom --
   assert.equal(viaDir.includes("--space-4"), false); // 8px base: px-4 = 32px, not space.4
   // reuse-check --all on the same project reads the same base: px-4 is off-token there too
   const out = mkdtempSync(join(tmpdir(), "inv-reuse-"));
-  const rc = spawnSync(
-    process.execPath,
-    [join(here, "reuse-check.mjs"), "--project", lastDir, "--run", out, "--all"],
-    { encoding: "utf8", timeout: 30000 },
-  );
+  const rc = spawnSync(process.execPath, [join(here, "reuse-check.mjs"), "--project", lastDir, "--run", out, "--all"], {
+    encoding: "utf8",
+    timeout: 30000,
+  });
   assert.ok(rc.status === 0 || rc.status === 1, rc.stderr);
   const reuse = JSON.parse(readFileSync(join(out, "reuse.json"), "utf8"));
-  assert.ok(reuse.off_token_classes.some((x) => x.class === "px-4"), "reuse-check resolved px-4 with a different base");
+  assert.ok(
+    reuse.off_token_classes.some((x) => x.class === "px-4"),
+    "reuse-check resolved px-4 with a different base",
+  );
+});
+
+test("an exported async function component is inventoried with its props", () => {
+  const inv = buildInventory([
+    {
+      path: "src/widgets/Stats.tsx",
+      content:
+        "type StatsProps = { label: string; count: number };\nexport async function Stats({ label, count }: StatsProps) { return null; }\ntype BoardProps = { rows: string[] };\nexport default async function Board({ rows }: BoardProps) { return null; }\n",
+    },
+  ]);
+  assert.deepEqual(
+    inv.components.map((c) => [c.name, c.props.map((p) => p.name).sort()]),
+    [
+      ["Board", ["rows"]],
+      ["Stats", ["count", "label"]],
+    ],
+  );
 });
