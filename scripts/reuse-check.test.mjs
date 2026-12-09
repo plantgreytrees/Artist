@@ -1487,6 +1487,27 @@ test("a new component never takes its duplicates from another component of the s
   assert.equal(named.duplicates, undefined);
 });
 
+test("a component whose file stem is not its name still names what it duplicates by props", () => {
+  const props = ["title", "price", "features", "cta"];
+  const kebab = dupOf(propsMd, "src/components/ui/pricing-card.tsx", mkComp("PricingCard", props));
+  assert.deepEqual(kebab.duplicates, ["PlanCard", "PriceCard"]);
+  const snake = dupOf(propsMd, "src/components/pricing_card.tsx", mkComp("PricingCard", props));
+  assert.deepEqual(snake.duplicates, ["PlanCard", "PriceCard"]);
+  // Nuxt names a nested component by its path: components/pricing/Card.vue is PricingCard
+  const nuxt = checkReuse({
+    designMd: propsMd,
+    files: [
+      { path: "package.json", content: '{"dependencies":{"nuxt":"3"}}' },
+      {
+        path: "components/pricing/Card.vue",
+        content:
+          '<script setup lang="ts">\ndefineProps<{ title: string; price: string; features: string; cta: string }>()\n</script>\n<template><div /></template>\n',
+      },
+    ],
+  }).new_components.find((x) => x.file === "components/pricing/Card.vue");
+  assert.deepEqual(nuxt.duplicates, ["PlanCard", "PriceCard"]);
+});
+
 test("a parenthesised value is a function only when an arrow follows it", () => {
   const src = [
     "export const SIZES = (typeof window === 'undefined' ? 1 : 2);",
