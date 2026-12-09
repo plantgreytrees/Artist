@@ -1466,3 +1466,38 @@ test("an all-capitals constant is a component when it is a function or a compone
     ],
   );
 });
+
+test("a new component never takes its duplicates from another component of the same file", () => {
+  const src =
+    "export async function Stats({ label, count }: { label: string; count: number }) { return null; }\n" +
+    mkComp("Plan", ["title", "price", "features", "cta"]);
+  const r = checkReuse({ designMd: propsMd, files: [{ path: "src/widgets/Stats.tsx", content: src }] });
+  assert.deepEqual(
+    r.new_components.map((x) => [x.name, x.duplicates]),
+    [
+      ["Stats", undefined],
+      ["Plan", ["PlanCard", "PriceCard"]],
+    ],
+  );
+  // a component the file inventory has no entry for is matched by name only
+  const named = checkReuse({
+    designMd: propsMd,
+    files: [{ path: "src/components/Stats.tsx", content: mkComp("Plan", ["title", "price", "features", "cta"]) }],
+  }).new_components.find((x) => x.name === "Stats");
+  assert.equal(named.duplicates, undefined);
+});
+
+test("a parenthesised value is a function only when an arrow follows it", () => {
+  const src = [
+    "export const SIZES = (typeof window === 'undefined' ? 1 : 2);",
+    "export const API = (process.env.API ?? '');",
+    "export const FAQ = () => null;",
+    "export const NAV = ({ items }: Props): JSX.Element => null;",
+    "export const ROW = async (p) => null;",
+  ].join("\n");
+  const r = checkReuse({ designMd, files: [{ path: "src/widgets/Caps.tsx", content: src + "\n" }] });
+  assert.deepEqual(
+    r.new_components.map((x) => x.name),
+    ["FAQ", "NAV", "ROW"],
+  );
+});

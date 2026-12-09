@@ -299,7 +299,8 @@ const PASCAL = String.raw`(?=[A-Za-z0-9]*[a-z])[A-Z][A-Za-z0-9]*(?![\w$])`;
 // An exported function or class with a capitalised name, a constant with a PascalCase name, or an
 // all-capitals constant whose value is a function or a component wrapper. So `FAQ()` and
 // `FAQ = () => …` are components and the constants `SIZES = [1, 2]` and `API = 3` are not.
-const FUNCTION_VALUE = String.raw`(?:async\s*)?(?:\(|[A-Za-z_$][\w$]*\s*=>|function\b|(?:React\.)?(?:memo|forwardRef|lazy)\s*\()`;
+// A parenthesised value is a function only when `=>` follows it, so `SIZES = (a ? 1 : 2)` is not.
+const FUNCTION_VALUE = String.raw`(?:async\s*)?(?:\((?:[^()]|\([^()]*\))*\)\s*(?::[^=\n]+?)?\s*=>|[A-Za-z_$][\w$]*\s*=>|function\b|(?:React\.)?(?:memo|forwardRef|lazy)\s*\()`;
 const EXPORTED_COMPONENT = new RegExp(
   String.raw`export\s+(?:default\s+)?(?:(?:async\s+)?(?:function|class)\s+([A-Z][A-Za-z0-9]*)(?![\w$])|const\s+(${PASCAL})|const\s+([A-Z][A-Z0-9]*)(?![\w$])\s*(?::[^=\n]+)?=\s*${FUNCTION_VALUE})`,
   "g",
@@ -480,7 +481,8 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
   const rows = components.map((r) => ({ name: r.name, path: r.path, props: meaningful(rowProps(r.props)) }));
   for (const item of res.new_components) {
     const found = current().filter((c) => c.path === item.file);
-    const own = found.find((c) => c.name === item.name) ?? found[0];
+    // No inventory entry of its own name: match by name only, never by another component's props.
+    const own = found.find((c) => c.name === item.name);
     const self = { name: item.name, path: item.file, props: meaningful(own ? propSet(own) : []) };
     const dups = [...new Set(rows.filter((r) => nearDuplicate(self, r)).map((r) => r.name))].sort(cmpStr);
     if (dups.length) item.duplicates = dups;
