@@ -1,6 +1,6 @@
 ---
 slug: create-craft-ceiling
-status: pursue-with-changes
+status: architected
 verdict: pursue-with-changes
 confidence: medium
 depth: standard
@@ -8,7 +8,7 @@ isolation: isolated
 created: 2026-11-04
 updated: 2026-12-09
 related: [docs/ideas/artist-ui-plugin.md, docs/ideas/design-directions.md, docs/ideas/design-doc-uniformity.md, docs/ideas/ui-robustness-security-bar.md, docs/plans/investigate-not-isolated-criti.md, docs/architecture/plugin.rules.md, docs/architecture/verify.rules.md, docs/architecture/directions.rules.md]
-touches: [skills/create/SKILL.md, skills/create/references/craft.md (new), skills/create/references/concepts.md (new), skills/create/references/rubric.md, skills/create/references/web.md, skills/create/references/mobile.md, agents/design-critic.md, scripts/verify.mjs, scripts/verify.test.mjs, scripts/review-html.mjs, scripts/review-html.test.mjs, scripts/critic-prep.mjs, evals/create/**, README.md, CHANGELOG.md, docs/architecture/plugin.rules.md, docs/architecture/plugin.md, docs/architecture/verify.rules.md, docs/architecture/verify.md]
+touches: [skills/create/SKILL.md, skills/create/references/craft.md (new), skills/create/references/concepts.md (new), skills/create/references/rubric.md, skills/create/references/web.md, skills/create/references/mobile.md, agents/design-critic.md, scripts/verify.mjs, scripts/verify.test.mjs, scripts/review-html.mjs, scripts/review-html.test.mjs, scripts/motion-scan.mjs (new), scripts/motion-scan.test.mjs (new), scripts/reuse-check.mjs, evals/create/**, docs/evals/create-quality/** (new), README.md, CHANGELOG.md, docs/architecture/plugin.rules.md, docs/architecture/plugin.md, docs/architecture/verify.rules.md, docs/architecture/verify.md]
 ---
 
 # Idea: Make `create` output distinctive, with purposeful motion and interaction, without loosening its gates
@@ -298,8 +298,42 @@ owner decision. D deferred. F kept as an eval arm.
 - Does a pairwise judge agree with the owner's taste? UNANSWERED (recommendation 4).
 - What exactly skips the concept step in an unattended run? For `/architect`.
 
+## Architected (2026-12-09)
+Rules: ARCH-PLUGIN-47 to -51 (`docs/architecture/plugin.rules.md`; ARCH-PLUGIN-28
+superseded by -47) and ARCH-VERIFY-32 to -34 (`docs/architecture/verify.rules.md`;
+ARCH-VERIFY-02 superseded by -32). Isolated analyst; root checked its findings.
+
+Corrections to this doc found against the code:
+- **Setup and Finish are not free text.** They are not sha-pinned, but
+  `scripts/directions.test.mjs:988-991` requires exactly two `--directions` lines
+  in `SKILL.md`, and `scripts/critic-prep-wiring.test.mjs:59-62,98-105` anchors
+  Setup step 3 and Finish step 3. The concept step is therefore Setup step 5 and
+  its line carries no `--directions` literal.
+- **A separate inventory file is not pin-free.** The pinned Loop names "four
+  inputs" (`skills/create/SKILL.md:54,56`), so the inventory lives inside
+  `report.json`. ARCH-PLUGIN-43 needs no amendment.
+- **ARCH-PLUGIN-12 does not block the Motion anchor change**: it fixes the eight
+  dimensions and the scale, not the anchor wording; `critic-prep.mjs` restages
+  the rubric when its bytes differ, so that script is not touched.
+- **More readers of `report.json`**: also `skills/verify/SKILL.md` and
+  `skills/optimise/SKILL.md`. No reader checks `schema`.
+- **Manual-screenshot mode writes no `report.json`**, so mobile manual runs get
+  no inventory; they get the concept step and `craft.md` only.
+- **Run-data count is unsettled**: this doc says 9 rounds, 6 not isolated;
+  ARCH-PLUGIN-42's cite says 8 of 11. UNPROVEN which is right.
+
+Decisions (owner, 2026-12-09): inventory from both the live page and changed
+source, written by `verify.mjs` with patterns in a shared `motion-scan.mjs`; skip
+the concept step for `--no-concept`, a concept stated in the request, or a
+one-component change, never auto-pick; with `--directions`, directions first then
+the concept; no motion block means Motion is judged from DESIGN.md and says so,
+with no cap; the quality eval lives in `docs/evals/create-quality/`; the
+`ui-robustness-security-bar` work lands first; both rule amendments approved.
+
 ## Next step
-`/craftsman:architect create-craft-ceiling --deep` — it amends decided rules
-(ARCH-PLUGIN-28, ARCH-VERIFY-02) and adds a default step to every `create` run.
-Scope it to recommendations 1 to 4. Record the frozen-arm rounds before the build
-merges.
+1. Land `ui-robustness-security-bar` (its loop prompt exists).
+2. Record the frozen arm: 3 to 5 isolated rounds on unchanged `create`, one with
+   `frontend-design` beside Artist, at a tagged commit.
+3. `/craftsman:instruction create-craft-ceiling` for the loop prompt, as three
+   separately revertable units: inventory with rubric and rules; `craft.md`; the
+   concept step. Then run the quality eval.

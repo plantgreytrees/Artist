@@ -3,7 +3,7 @@
 > and `/architect --update verify` should be run.
 
 # Verify architecture
-_Last verified: 2026-12-09 at `a1d0b5b` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md), [ui-robustness-security-bar](../ideas/ui-robustness-security-bar.md)_
+_Last verified: 2026-12-09 at `9bfc71d` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md), [ui-robustness-security-bar](../ideas/ui-robustness-security-bar.md), [create-craft-ceiling](../ideas/create-craft-ceiling.md)_
 
 ## In plain English
 `scripts/verify.mjs` is the one place artist's numbers come from. Given a local
@@ -169,3 +169,55 @@ flowchart LR
 - *Clone*: a new component that matches an inventoried one under the near-duplicate rule.
 - *Sink*: a place where a string is inserted into the page as HTML.
 - *Dynamic render*: markup whose component is chosen at run time from a value.
+
+## Amendment 2026-12-09: a motion and interaction inventory in report.json
+
+Source idea: [create-craft-ceiling](../ideas/create-craft-ceiling.md). Rules: ARCH-VERIFY-32 to -34 (ARCH-VERIFY-02 is superseded by -32).
+
+### In plain English
+
+`verify.mjs` now also records what a page animates and which interactions it styles, so the design critic can score Motion from facts. The list goes into `report.json` as a `motion` block, and the report moves to schema 2.
+
+The block has two halves, because each sees what the other cannot:
+
+- **`page`**: what the loaded page's stylesheets declare (keyframes, animations, transitions, hover, focus and active styles, reduced-motion rules). It covers the whole page, including motion that was already there, but it has no file or line and cannot see motion driven from script.
+- **`source`**: a scan of the changed and untracked files, with file and line. It sees animation libraries and handlers, but only in files touched by this change.
+
+If either half cannot be collected, it is `null` with a `note`. A run never fails because of the inventory.
+
+```mermaid
+flowchart LR
+  P[Loaded page stylesheets] --> V[verify.mjs]
+  S[Changed and untracked files] --> M[motion-scan.mjs patterns]
+  M --> V
+  M --> R[reuse-check.mjs]
+  V --> J[report.json schema 2: motion.page, motion.source]
+  R --> U[reuse.json: raw_motion, missing_reduced_motion]
+  J --> C[design-critic]
+  J --> H[review.html]
+```
+
+### Decisions
+
+| Decision | Why | Rejected |
+|---|---|---|
+| Both page and source, written by `verify.mjs` | Page-only is blind to script-driven motion; source-only is empty when refining committed UI. Each gap would read as "no motion" to a critic whose score feeds the stop condition. | Page only. Source only. |
+| Inside `report.json` | It is already one of the critic's four inputs, so neither the brief nor the pinned Loop text changes. | A separate `motion.json`, or adding it to `reuse.json`. |
+| Schema 2, additive | The contract had already drifted (`generated_at` and `cwv.unstable` were written but not in the rule). No reader checks the number, so rollback is safe. | Staying at schema 1 with an unlisted key. |
+| One shared pattern module, `motion-scan.mjs` | `reuse-check.mjs` already holds motion patterns. Two tables would drift. The module is pure, like the other shared ones. | Copying the patterns into `verify.mjs`. |
+| `null` with a `note` on failure, exit code unchanged | A cross-origin stylesheet or a project without git must not fail a measurement run. | Exit 2. |
+| Facts only, capped lists | The inventory is evidence for a judgement, never a score or threshold. | A motion count or ratio. |
+| `review.html` shows the inventory and the chosen concept | The Motion score should be readable beside what it was based on. | Reporting them in chat only. |
+
+### Known limits and trade-offs
+
+- `verify.mjs` now reads project source and the git file list. Until now it only measured a page.
+- The page half is by stylesheet inspection; animations running at load depend on timing and are secondary evidence.
+- The source half is by pattern, not syntax tree. It can match inside strings and miss unusual library use.
+- Manual-screenshot runs write no `report.json`, so they have no inventory.
+- A richer list could raise Motion scores without better motion. The post-build quality eval is the check on that.
+
+### Glossary
+
+- **Motion block**: the `motion` object in `report.json`.
+- **Changed files**: files in the git diff plus untracked files, as `reuse-check.mjs` already lists them.

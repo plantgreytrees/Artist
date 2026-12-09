@@ -3,7 +3,7 @@
 > and `/architect --update plugin` should be run.
 
 # Plugin architecture
-_Last verified: 2026-12-09 at `a1d0b5b` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md), [ui-robustness-security-bar](../ideas/ui-robustness-security-bar.md)_
+_Last verified: 2026-12-09 at `9bfc71d` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md), [ui-robustness-security-bar](../ideas/ui-robustness-security-bar.md), [create-craft-ceiling](../ideas/create-craft-ceiling.md)_
 
 ## In plain English
 Artist is a Claude Code plugin that designs, builds and polishes UI for web
@@ -240,3 +240,61 @@ flowchart TD
 - *Ladder*: the fixed order of options tried before creating a component.
 - *Registry*: a closed map from a kind (a value in data) to the component that renders it.
 - *Prop contract*: the set of props every component in a registry accepts.
+
+## Amendment 2026-12-09: a concept before building, a creative reference, and honest Motion scoring
+
+Source idea: [create-craft-ceiling](../ideas/create-craft-ceiling.md). Rules: ARCH-PLUGIN-47 to -51 (ARCH-PLUGIN-28 is superseded by -47).
+
+### In plain English
+
+`create` output passed its gates but looked generic, and its motion was thin. Three things change.
+
+1. **A concept comes first.** Before building, `create` writes two or three concepts. Each names one idea specific to the product, a layout composition and one signature interaction. A person picks one. The step is on by default.
+2. **A creative reference guides the build.** A new file, `craft.md`, tells the builder to commit to the picked concept and to choose a composition, a type pairing and one purposeful interaction. It is written as steps to take, with no list of things to avoid, and it names no framework, font, colour or design school.
+3. **Motion is scored from evidence.** The critic used to be told to judge Motion "from code", which it never receives. It now judges Motion from a list of the animations and interactions that `verify.mjs` finds, plus the DESIGN.md Motion section, and names what it relied on.
+
+The reuse ladder (ARCH-PLUGIN-44) still governs how components are built. Concepts and `craft.md` cover page composition, type, colour and motion only.
+
+```mermaid
+flowchart TD
+  A[create Setup 1-4: DESIGN.md, stack, critic-prep, URL] --> B{Skip the concept step?}
+  B -- "--no-concept, concept in request, or one-component change" --> D[Reuse first: ladder]
+  B -- no --> C[Step 5: write 2-3 concepts, person picks]
+  C --> J[.artist/concept.json]
+  J --> D
+  D --> E[Loop: build, verify.mjs, reuse-check, critic]
+  E --> F[report.json with motion block]
+  F --> G[design-critic: screenshots, report.json, DESIGN.md, rubric]
+  E --> H[Finish: rounds.json with concept, review.html]
+```
+
+### Decisions
+
+| Decision | Why | Rejected |
+|---|---|---|
+| Concept step on by default, as Setup step 5 | Human choice against defaults is the best-supported remedy for generic output. Step 5 keeps the pinned Loop and Stop condition text untouched and the two tests that anchor Setup step 3 and the `--directions` lines passing. | Opt-in flag (recommended by the critic and by this review; the owner chose on by default). A new section. Any change to the Loop. |
+| Skip only for `--no-concept`, a concept stated in the request, or a one-component change | A default human pick would otherwise stall unattended runs and add a turn to a request for a single button. The way it was skipped is recorded. | Auto-picking the first concept: it is no longer a human choice. Flag only: a button request would still ask. |
+| Concepts recorded in `.artist/concept.json`, the pick copied into `rounds.json` | The pick must survive three rounds and context compaction, and `review.html` can show it. | Chat text only. A rendered page through the directions renderer, whose fixed sample cannot show layout. |
+| With `--directions`, directions run first, then the concept | Directions choose tokens; the concept chooses idea, layout and interaction on the updated design system. | Making them mutually exclusive, which drops layout exploration in the runs that asked to explore. |
+| `craft.md` is stack-neutral positive steps, linked from Setup, held to a doc test | Avoid-lists only move the model to another default. A test blocks framework, font, colour, duration and school names so it cannot harden into one look. Linking from Setup keeps it in force when the concept step is skipped. | Linking it only from `concepts.md`. Copying platform motion guidance instead of linking the installed guide. |
+| Motion judged from the `motion` block of `report.json` and DESIGN.md | The old rule asked for evidence the critic cannot see. The block sits inside `report.json`, which is already one of the four brief inputs, so the brief and the pinned Loop text do not change. | A separate inventory file (breaks the pinned "four inputs" text). Builder-written motion notes (stated rationale often does not match the code). Frame or video capture (vision models read animation purpose poorly). |
+| No motion block: judge from DESIGN.md and say so | Mobile manual-screenshot runs have no `report.json`. A cap at 3 would make their stop condition unreachable, which changes a gate. | Capping Motion at 3. |
+| Critic reads only the paths in its brief | The critic can list files, and `concept.json` sits beside its inputs. | Relying on the brief alone. |
+| Quality eval in `docs/evals/create-quality/`, baseline recorded first, run after the build | The owner chose to build before measuring. A baseline from isolated rounds on unchanged `create` keeps a comparison possible. It never gates. | Under `evals/create/`, where the plugin eval run may trip on a folder that is not a case. Baseline and eval before any change (recommended; not chosen). |
+
+### Known limits and trade-offs
+
+- **Built before measured.** Nothing shows the change helps until the eval runs. The earlier scores were mostly the builder grading itself, and no isolated round has been recorded since that was fixed.
+- **Unattended runs stop at the pick** unless the caller passes `--no-concept`. There is no signal for "no person present".
+- **The one-component skip is a judgement call** by the model. `pick.source` records `scope-skip` so it can be audited.
+- **A house style is still possible.** The doc test blocks names, not taste. Only the eval's convergence check would catch it.
+- **Mobile manual runs gain least.** They get the concept step and `craft.md`, but no motion inventory.
+- **Rubric Motion scores are not comparable before and after**, because the anchor text changes. Only the blind pairwise comparison is valid across arms.
+- **Order of work.** The reuse and component-security work (ARCH-PLUGIN-44 to -46, ARCH-VERIFY-30 and -31) lands first; it edits the same files.
+
+### Glossary
+
+- **Concept**: a short written proposal with one product-specific idea, one layout composition and one signature interaction.
+- **Signature interaction**: the single interaction a concept is built around.
+- **Frozen arm**: scores recorded from unchanged `create`, kept to compare against later.
+- **Motion block**: the list of animations and interactions in `report.json`.
