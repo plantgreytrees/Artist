@@ -6,7 +6,7 @@ parent: ui-robustness-security-bar
 children: []
 priority: P1
 classification: in-scope (fixes to merged units of docs/plans/ui-robustness-security-bar.md; decided ARCH-VERIFY-30, ARCH-PLUGIN-46)
-tracker_rows: [scrutinise-ui-robustness-security-bar#scrutinise-fixes]
+tracker_rows: [scrutinise-ui-robustness-security-bar#scrutinise-fixes, scrutinise-ui-robustness-security-bar#scrutinise-fixes-2]
 guards:
   blast_radius: done
   completeness_sweep: done
@@ -35,6 +35,19 @@ units:
       write: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs, skills/create/references/registry.md, scripts/skills-reuse.test.mjs]
     arch: [ARCH-VERIFY-30, ARCH-PLUGIN-46, ARCH-VERIFY-05]
     tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
+  - id: 2
+    scope_id: scrutinise-fixes-2
+    project: "."
+    depends_on: [scrutinise-fixes]
+    module: scripts/reuse-check.mjs (masking of spans that hold markup, exported-name pattern)
+    language: javascript (node ESM)
+    security: high
+    scope:
+      read: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs]
+      docs: [docs/architecture/verify.rules.md]
+      write: [scripts/reuse-check.mjs, scripts/reuse-check.test.mjs]
+    arch: [ARCH-VERIFY-30, ARCH-VERIFY-05]
+    tooling: { implementer: implementer, gates: [code-reviewer, security-auditor], skills: [test-driven-development], guards: [secrets-scan], mcp: [] }
 ---
 
 # Scrutinise fixes: ui-robustness-security-bar
@@ -53,7 +66,21 @@ Round 1 (isolated scrutineer, range `937281f..4af90b6`): 0 Critical, 4 Warning (
 - [ ] 1.1.4 **Suggestions taken.** `<component :is />` (shorthand without `=`) is listed in `dynamic_render`; the review-list scan runs before the token-file skip, so a declared token file is scanned for sinks too (report-only, counts unchanged). accept: a test for each; clean fixture counts unchanged.
 - [ ] 1.1.5 Full suite. accept: `node --test scripts/*.test.mjs` exit 0; no new dependency; nothing added under `scripts/fixtures/reuse/`; both sha256 pins in `scripts/directions.test.mjs` unchanged.
 
+## Round 2 tasks
+
+Round 2 (isolated scrutineer, range `937281f..7662ada`): 0 Critical, 4 Warning (2 Security, 1 Correctness, 1 Test-coverage), 2 Suggestion, 0 Architecture, 2 criteria re-judged UNMET (`.craftsman/acceptance.md:215` and `:238`, reopened). Round 1's tasks 1.1.1 to 1.1.5 are merged (7662ada). Every Warning was reproduced. Nothing disputed.
+
+### Unit 2: scrutinise-fixes-2
+
+- [ ] 2.1.1 **Security, Warning (ARCH-VERIFY-30 e, f).** `scripts/reuse-check.mjs:204-213,235`: a quote in JSX text after `:`, `-`, `(`, a line start or a keyword that is also an English word still opens a string. `return <p>Status: "<span dangerouslySetInnerHTML={{ __html: s }} />"</p>;` gives `html_sinks: []`. `:217-227,239`: a lone backtick in JSX text opens a template literal that runs to the next backtick in the file and blanks every sink between. Fix: a quoted span or a template chunk that holds markup (`<tag`, `</`, `/>`) is never blanked. accept: failing-first tests for the four quote inputs and the two backtick inputs of the report; string negatives without markup still pass.
+- [ ] 2.1.2 **Correctness, Warning (ARCH-VERIFY-30 a).** `scripts/reuse-check.mjs:394`: outside `components/`, `export const SIZES` and `export const API` are reported as new components (`unjustified: 2`). Fix: the `const` alternative uses the whole-PascalCase pattern; `function` and `class` keep the boundary-only pattern so `export function FAQ()` is still caught. accept: failing-first test.
+- [ ] 2.1.3 **Test-coverage, Warning.** `scripts/reuse-check.test.mjs:1239`: the JSX-text test covers only quotes after a word. Covered by the tests of 2.1.1.
+- [ ] 2.1.4 Full suite. accept: `node --test scripts/*.test.mjs` exit 0; no new dependency; nothing added under `scripts/fixtures/reuse/`; both sha256 pins and the clean fixture counts unchanged.
+
 ## Follow-ups (not driven by this plan)
+
+- `//` in JSX text that does not follow `:` blanks the rest of its line (`Path: //server/share <b dangerouslySetInnerHTML… />`). Not changed: a `//` line that holds markup is most often commented-out JSX, which must stay unreported.
+- `<component v-bind="{ is: kind }" />` is not listed in `dynamic_render`. Outside the literal scope of ARCH-VERIFY-30 (f).
 
 - Regex-literal-aware masking: `const re = /'/; el.innerHTML = x; const s = 'a';` hides the sink. Rare in ordinary code.
 - `scripts/inventory.mjs:119` `exportedNames` has the same SCREAMING_CASE truncation (it yields both `CARD` and `Card`). Outside this plan's write scope.
