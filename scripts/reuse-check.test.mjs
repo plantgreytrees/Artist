@@ -1508,6 +1508,23 @@ test("a component whose file stem is not its name still names what it duplicates
   assert.deepEqual(nuxt.duplicates, ["PlanCard", "PriceCard"]);
 });
 
+test("a constant beside the component never stands in for it when props are compared", () => {
+  const props = ["title", "price", "features", "cta"];
+  const plan = mkComp("Plan", props);
+  const path = "src/components/ui/plan.tsx";
+  const truncated = dupOf(propsMd, path, "export const PLAN_VARIANTS = { a: 1 };\n" + plan);
+  assert.deepEqual(truncated.duplicates, ["PlanCard", "PriceCard"]);
+  const capitals = dupOf(propsMd, path, "export const PLAN = { a: 1 };\n" + plan);
+  assert.deepEqual(capitals.duplicates, ["PlanCard", "PriceCard"]);
+  // the entry whose name is the stem is taken, not the first of the file
+  const beside = dupOf(
+    propsMd,
+    "src/components/ui/button.tsx",
+    mkComp("AaIconButton", ["icon", "size"]) + mkComp("IconButton", ["icon", "size"]) + mkComp("Button", props),
+  );
+  assert.deepEqual(beside.duplicates, ["PlanCard", "PriceCard"]);
+});
+
 test("a parenthesised value is a function only when an arrow follows it", () => {
   const src = [
     "export const SIZES = (typeof window === 'undefined' ? 1 : 2);",
