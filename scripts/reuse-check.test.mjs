@@ -1379,9 +1379,34 @@ test("a lone backtick in JSX text never hides what follows it", () => {
     e.dynamic_render.map((x) => [x.value, x.line]),
     [["import(", 3]],
   );
-  // a template literal without markup is still masked, across lines and around ${}
-  assert.deepEqual(sinksOf("src/t.ts", "const t = `set el.innerHTML = ${x}\n  then v-html`;\n"), []);
+  // a template literal on one line is still masked, around ${} too
+  assert.deepEqual(sinksOf("src/t.ts", "const t = `set el.innerHTML = ${x} then v-html`;\n"), []);
+  assert.deepEqual(sinksOf("src/t2.ts", "const t = `a ${f(`el.innerHTML = ${y}`)} v-html`;\n"), []);
   assert.deepEqual(dynOf("src/u.ts", "const m = import(`./a`);\nconst t = `import(x)`;\n"), []);
+});
+
+test("template text is blanked only within one line, so an earlier line never changes a later one", () => {
+  const key = "export const K = () => <p>Press <kbd>`</kbd></p>;\n";
+  const between = "export function f(el, h) {\n  const a = `x`;\n  el.innerHTML = h;\n  return `y`;\n}\n";
+  assert.deepEqual(sinksOf("src/d.tsx", key + between), [[".innerHTML =", 4]]);
+  assert.deepEqual(
+    dynOf("src/i.tsx", key + "const a = `x`;\nconst Page = lazy(() => import(path));\nconst b = `y`;\n"),
+    [["import(", 3]],
+  );
+  // a backtick in JSX text after a colon, where a value could start
+  assert.deepEqual(sinksOf("src/j.tsx", "const K = () => <p>Key: `</p>;\n" + between), [[".innerHTML =", 4]]);
+  // a markup string that holds a backtick
+  assert.deepEqual(
+    sinksOf("src/md.js", 'const tick = "<kbd>`</kbd>";\nconst a = `x`;\nel.innerHTML = h;\nconst b = `y`;\n'),
+    [[".innerHTML =", 3]],
+  );
+  // the price, by decision: later lines of a multi-line template literal are read as code
+  assert.deepEqual(sinksOf("src/m.ts", "const t = `set el.innerHTML = ${x}\n  then v-html`;\n"), [["v-html", 2]]);
+  // the same holds after a ${} expression that spans lines
+  assert.deepEqual(sinksOf("src/n.ts", "const t = `a ${fn(\n  b,\n)} v-html`;\nel.outerHTML = t;\n"), [
+    ["v-html", 3],
+    [".outerHTML =", 4],
+  ]);
 });
 
 test("outside components/, an all-capitals constant is not a new component", () => {
@@ -1408,5 +1433,36 @@ test("outside components/, an all-capitals constant is not a new component", () 
   assert.deepEqual(
     caps.new_components.map((x) => x.name),
     ["FAQ", "CTA", "Row"],
+  );
+});
+
+test("an all-capitals constant is a component when it is a function or a component wrapper", () => {
+  const src = [
+    "export const FAQ = () => null;",
+    "export const CTA = memo(function Inner() { return null; });",
+    "export const SEO: FC<Props> = ({ title }) => null;",
+    "export const NAV = React.forwardRef((p, ref) => null);",
+    "export const ROW = async (p) => null;",
+    "export const BOX = function () { return null; };",
+    "export const ONE = x => null;",
+    "export async function Stats() { return null; }",
+    "export const SIZES = [1, 2];",
+    "export const API = 3;",
+    'export const URL = "https://example.test";',
+    "export const MAX_ROWS = () => 3;",
+  ].join("\n");
+  const r = checkReuse({ designMd, files: [{ path: "src/widgets/Caps.tsx", content: src + "\n" }] });
+  assert.deepEqual(
+    r.new_components.map((x) => [x.name, x.line]),
+    [
+      ["FAQ", 1],
+      ["CTA", 2],
+      ["SEO", 3],
+      ["NAV", 4],
+      ["ROW", 5],
+      ["BOX", 6],
+      ["ONE", 7],
+      ["Stats", 8],
+    ],
   );
 });
