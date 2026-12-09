@@ -51,7 +51,7 @@ test("layout, raw colours and recharts are unjustified", () => {
     false,
   );
   assert.equal(r.unjustified, 6);
-  assert.equal(r.schema, 3);
+  assert.equal(r.schema, 4);
 });
 
 test("a colour equal to a token value is reported outside token files (strict)", () => {
@@ -396,7 +396,7 @@ test("CLI --all scans every file and writes schema 2 with the new categories", (
   const { res, out } = runCli(join(here, "reuse-check.mjs"), p, ["--all"]);
   assert.equal(res.status, 1, res.stderr);
   const j = JSON.parse(readFileSync(join(out, "reuse.json"), "utf8"));
-  assert.equal(j.schema, 3);
+  assert.equal(j.schema, 4);
   assert.ok(j.raw_colours.some((x) => x.value === "#abcdef"));
   assert.equal(
     j.raw_colours.some((x) => x.value === "#999999"),
@@ -421,7 +421,7 @@ test("CLI exits 1 and writes reuse.json with schema 2", () => {
   const { res, out } = cli(fx, ["--justifications", join(fx, "justifications.json")]);
   assert.equal(res.status, 1, res.stderr);
   const j = JSON.parse(readFileSync(join(out, "reuse.json"), "utf8"));
-  assert.equal(j.schema, 3);
+  assert.equal(j.schema, 4);
   assert.equal(j.unjustified, 6);
 });
 
@@ -765,9 +765,9 @@ const sumOk = (r) => {
   }
 };
 
-test("schema 3: default mode has none of the --all keys", () => {
+test("schema 4: default mode has none of the --all keys", () => {
   const r = one("src/a.tsx", "const a = 1;");
-  assert.equal(r.schema, 3);
+  assert.equal(r.schema, 4);
   for (const k of R_KEYS) assert.equal(Object.hasOwn(r, k), false, k);
   assert.equal(Object.hasOwn(all([]), "ratios"), true);
 });
@@ -1030,4 +1030,207 @@ test("CLI checks the inventoried path on disk: a clone exits 1, a move exits 0",
   const moved = runIn(false);
   assert.equal(moved.res.status, 0, moved.res.stderr);
   assert.deepEqual(moved.j.new_components, []);
+});
+
+// ---- html_sinks and dynamic_render: report-only review lists (ARCH-VERIFY-30 e, f) ----
+const review = (path, content, opts = {}) => checkReuse({ designMd, files: [{ path, content }], ...opts });
+const sinksOf = (path, content) => review(path, content).html_sinks.map((x) => [x.value, x.line]);
+const dynOf = (path, content) => review(path, content).dynamic_render.map((x) => [x.value, x.line]);
+
+test("html_sinks lists every raw-HTML sink with its file and line", () => {
+  const table = [
+    [
+      "src/a.tsx",
+      "export const A = ({ html }) => (\n  <div dangerouslySetInnerHTML={{ __html: html }} />\n);\n",
+      [["dangerouslySetInnerHTML", 2]],
+    ],
+    ["src/b.vue", '<template>\n  <p>ok</p>\n  <div v-html="raw"></div>\n</template>\n', [["v-html", 3]]],
+    ["src/c.svelte", "<script>export let raw;</script>\n<article>{@html raw}</article>\n", [["{@html", 2]]],
+    [
+      "src/d.ts",
+      "el.innerHTML = value;\nel.outerHTML += value;\n",
+      [
+        [".innerHTML =", 1],
+        [".outerHTML =", 2],
+      ],
+    ],
+    ["src/e.js", 'node.insertAdjacentHTML("beforeend", markup);\n', [["insertAdjacentHTML(", 1]]],
+    ["src/f.html", "<script>\n  document.body.innerHTML = q;\n</script>\n", [[".innerHTML =", 2]]],
+    [
+      "src/g.tsx",
+      "a.innerHTML = x;\nb.innerHTML = y;\n",
+      [
+        [".innerHTML =", 1],
+        [".innerHTML =", 2],
+      ],
+    ],
+  ];
+  for (const [path, content, want] of table) assert.deepEqual(sinksOf(path, content), want, path);
+  const item = review("src/a.tsx", table[0][1]).html_sinks[0];
+  assert.deepEqual(item, { value: "dangerouslySetInnerHTML", file: "src/a.tsx", line: 2 });
+});
+
+test("a sink named in a string, a comment or a comparison is not listed", () => {
+  const table = [
+    ["src/a.ts", 'const hint = "never use dangerouslySetInnerHTML or v-html";\n'],
+    ["src/b.ts", "const hint = 'el.innerHTML = x';\n"],
+    ["src/c.ts", 'const tpl = `<div v-html="x"></div> {@html y}`;\n'],
+    ["src/d.ts", "// el.innerHTML = x; insertAdjacentHTML(a, b)\nconst a = 1;\n"],
+    [
+      "src/e.tsx",
+      "/* dangerouslySetInnerHTML\n   el.outerHTML = x */\nexport const E = () => <i>{/* v-html */}</i>;\n",
+    ],
+    ["src/f.vue", '<template>\n  <!-- <div v-html="raw"></div> -->\n  <p>ok</p>\n</template>\n'],
+    ["src/g.ts", "if (el.innerHTML === expected || el.outerHTML == other) run();\nconst t = el.innerHTML;\n"],
+    ["src/h.css", ".a::after { content: 'v-html' } /* .innerHTML = */\n"],
+  ];
+  for (const [path, content] of table) assert.deepEqual(sinksOf(path, content), [], path);
+});
+
+test("a string or comment before a real sink does not hide it", () => {
+  assert.deepEqual(sinksOf("src/a.ts", 'const a = "x"; el.innerHTML = a; // set\n'), [[".innerHTML =", 1]]);
+  assert.deepEqual(sinksOf("src/b.vue", '<template>\n  <p>Don\'t</p> <div v-html="raw"></div>\n</template>\n'), [
+    ["v-html", 2],
+  ]);
+  assert.deepEqual(
+    sinksOf("src/c.vue", '<template>\n  <a href="https://x.test/a">x</a> <i v-html="raw" />\n</template>\n'),
+    [["v-html", 2]],
+  );
+  assert.deepEqual(sinksOf("src/d.ts", "const t = `a ${(el.innerHTML = v)} b`;\n"), [[".innerHTML =", 1]]);
+  assert.deepEqual(sinksOf("src/e.ts", "/* note */ el.outerHTML = v;\n"), [[".outerHTML =", 1]]);
+});
+
+test("markup text and unterminated comments never hide a sink (the scan fails towards reporting)", () => {
+  const vue = (body) => `<template>\n${body}\n</template>\n`;
+  // a glob or `//` in template text is text, not a comment
+  assert.deepEqual(sinksOf("src/a.vue", vue('  <p>match src/**/*.ts // all</p>\n  <div v-html="raw" />')), [
+    ["v-html", 3],
+  ]);
+  // two apostrophes around a sink on one line
+  assert.deepEqual(sinksOf("src/b.vue", vue("  <p>it's</p> <div v-html=\"raw\" /> <p>it's</p>")), [["v-html", 2]]);
+  // code inside an attribute value is still code
+  assert.deepEqual(sinksOf("src/c.vue", vue('  <button @click="el.innerHTML = raw">x</button>')), [
+    [".innerHTML =", 2],
+  ]);
+  assert.deepEqual(sinksOf("src/d.html", '<p onclick="this.outerHTML = v">a /* b</p>\n<i id="x"></i>\n'), [
+    [".outerHTML =", 1],
+  ]);
+  // an attribute value holding `>` before :is
+  assert.deepEqual(dynOf("src/e.vue", vue('  <component v-if="a > b" :is="kind" />')), [["<component :is", 2]]);
+  // comments that never close mask nothing
+  assert.deepEqual(sinksOf("src/f.ts", "const r = a /* b;\nel.innerHTML = v;\n"), [[".innerHTML =", 2]]);
+  assert.deepEqual(sinksOf("src/g.vue", vue('  <!-- open\n  <div v-html="raw" />')), [["v-html", 3]]);
+  assert.deepEqual(sinksOf("src/h.ts", "const t = `open\nel.innerHTML = v;\n"), [[".innerHTML =", 2]]);
+  // a <script> block in a .vue file follows code rules; its template follows markup rules
+  const sfc =
+    '<script setup>\n// el.innerHTML = a\nconst hint = "v-html";\nel.outerHTML = b;\n</script>\n<template>\n  <div v-html="raw" />\n</template>\n';
+  assert.deepEqual(sinksOf("src/i.vue", sfc), [
+    [".outerHTML =", 4],
+    ["v-html", 7],
+  ]);
+});
+
+test("dynamic_render lists each dynamic component site with its file and line", () => {
+  const table = [
+    ["src/a.vue", '<template>\n  <component :is="kind" />\n</template>\n', [["<component :is", 2]]],
+    [
+      "src/b.vue",
+      '<template>\n  <component\n    class="x"\n    v-bind:is="kind"\n  />\n</template>\n',
+      [["<component v-bind:is", 2]],
+    ],
+    ["src/c.svelte", "<svelte:component this={Kind} />\n", [["<svelte:component", 1]]],
+    ["src/d.ts", "const C = resolveDynamicComponent(name);\n", [["resolveDynamicComponent(", 1]]],
+    [
+      "src/e.ts",
+      "const m = await import(path);\nconst n = import(`./panels/${kind}.tsx`);\n",
+      [
+        ["import(", 1],
+        ["import(", 2],
+      ],
+    ],
+  ];
+  for (const [path, content, want] of table) assert.deepEqual(dynOf(path, content), want, path);
+  assert.deepEqual(review("src/d.ts", table[3][1]).dynamic_render[0], {
+    value: "resolveDynamicComponent(",
+    file: "src/d.ts",
+    line: 1,
+  });
+});
+
+test("static imports, literal dynamic imports and a plain <component> are not dynamic_render", () => {
+  const table = [
+    [
+      "src/a.ts",
+      'import x from "./x";\nconst m = import("./a");\nconst n = import(\'./b\');\nconst o = import(`./c`);\n',
+    ],
+    ["src/b.ts", 'type T = typeof import("./types");\nexport const meta = import.meta.url;\n'],
+    ["src/c.vue", '<template>\n  <component class="x" />\n  <my-component :is="a" />\n</template>\n'],
+    ["src/d.ts", '// import(path)\nconst s = "resolveDynamicComponent(name)";\nreimport(path);\n'],
+  ];
+  for (const [path, content] of table) assert.deepEqual(dynOf(path, content), [], path);
+});
+
+test("the review lists skip token files, DESIGN.md, JSON and docs/design, and exist empty in every mode", () => {
+  const sink = "el.innerHTML = x;\nconst m = import(p);\n";
+  for (const path of ["src/styles/tokens.css", "DESIGN.md", "data/x.json", "docs/design/snippet.ts", "notes.md"]) {
+    const r = review(path, path.endsWith(".json") ? "{}" : sink);
+    assert.deepEqual([r.html_sinks, r.dynamic_render], [[], []], path);
+  }
+  const clean = run();
+  assert.deepEqual([clean.html_sinks, clean.dynamic_render], [[], []]);
+  const audit = review("src/a.ts", "const a = 1;\n", { all: true, inventory: { components: [] } });
+  assert.deepEqual([audit.html_sinks, audit.dynamic_render], [[], []]);
+});
+
+test("anti-gaming: no justification alters, labels or counts a review-list item", () => {
+  const path = "src/components/Rich.tsx";
+  const content =
+    "export function Rich({ html, kind }) {\n  const m = import(kind);\n  return <div dangerouslySetInnerHTML={{ __html: html }} />;\n}\n";
+  const base = review(path, content);
+  assert.equal(base.html_sinks.length, 1);
+  assert.equal(base.dynamic_render.length, 1);
+  const gamed = review(path, content, {
+    justifications: {
+      dangerouslySetInnerHTML: "trusted",
+      "import(": "trusted",
+      [path]: "trusted",
+      html_sinks: "trusted",
+      dynamic_render: "trusted",
+    },
+  });
+  assert.deepEqual(gamed.html_sinks, base.html_sinks);
+  assert.deepEqual(gamed.dynamic_render, base.dynamic_render);
+  for (const it of [...gamed.html_sinks, ...gamed.dynamic_render])
+    assert.deepEqual(Object.keys(it).sort(), ["file", "line", "value"]);
+  // the only counted finding is the new component; the sink and the import add nothing
+  assert.equal(base.unjustified, 1);
+  const plain = review(path, "export function Rich() {\n  return null;\n}\n");
+  assert.equal(plain.unjustified, base.unjustified);
+  for (const mode of [{}, { all: true, inventory: { components: [] } }]) {
+    const withSink = review("src/x.ts", "el.innerHTML = v;\n", mode);
+    const without = review("src/x.ts", "el.textContent = v;\n", mode);
+    assert.equal(withSink.unjustified, without.unjustified);
+    assert.equal(withSink.html_sinks.length, 1);
+    if (mode.all) assert.deepEqual(withSink.ratios, without.ratios);
+  }
+});
+
+test("CLI: a change whose only finding is a sink exits 0 and still lists it", () => {
+  const p = mkdtempSync(join(tmpdir(), "sink-"));
+  writeFileSync(join(p, "DESIGN.md"), designMd);
+  mkdirSync(join(p, "src"), { recursive: true });
+  writeFileSync(join(p, "src/x.ts"), "el.innerHTML = v;\nconst m = import(p);\n");
+  const out = mkdtempSync(join(tmpdir(), "reuse-"));
+  writeFileSync(join(out, "justifications.json"), JSON.stringify({ ".innerHTML =": "ok", "src/x.ts": "ok" }));
+  const res = spawnSync(
+    process.execPath,
+    [join(here, "reuse-check.mjs"), "--project", p, "--run", out, "--files", "src/x.ts"],
+    { encoding: "utf8" },
+  );
+  assert.equal(res.status, 0, res.stderr);
+  const j = JSON.parse(readFileSync(join(out, "reuse.json"), "utf8"));
+  assert.equal(j.schema, 4);
+  assert.equal(j.unjustified, 0);
+  assert.deepEqual(j.html_sinks, [{ value: ".innerHTML =", file: "src/x.ts", line: 1 }]);
+  assert.deepEqual(j.dynamic_render, [{ value: "import(", file: "src/x.ts", line: 2 }]);
 });

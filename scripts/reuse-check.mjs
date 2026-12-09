@@ -165,6 +165,95 @@ const ratio = (conforming, items) => {
   return { conforming, justified, unjustified, total: conforming + justified + unjustified };
 };
 
+// Comments and string contents blanked (same length, newlines kept), so a sink named in prose or
+// in a literal is not reported. It errs towards reporting, never towards hiding:
+// - in .vue/.svelte/.html only <script> and <style> bodies are code; the rest is markup, where
+//   only a closed `<!-- -->` is blanked (attribute values can hold code, `//` and `/*` are text);
+// - a comment or template literal that never closes blanks nothing;
+// - a quote opens a string only when it closes on the same line; `${…}` stays code.
+function maskCode(text, path) {
+  const out = text.split("");
+  const n = text.length;
+  const blank = (from, to) => {
+    for (let k = from; k < to; k++) if (out[k] !== "\n") out[k] = " ";
+    return to;
+  };
+  const blocks = [];
+  const markupFile = /\.(vue|svelte|html)$/i.test(path);
+  if (markupFile)
+    for (const m of text.matchAll(/<(script|style)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi)) {
+      const start = m.index + m[0].indexOf(">") + 1;
+      blocks.push([start, start + m[2].length]);
+    }
+  const isCode = (i) => !markupFile || blocks.some(([s, e]) => i >= s && i < e);
+  // Blank from i to just past `close`; when it never closes, blank nothing and step over the opener.
+  const span = (i, close, opener) => {
+    const e = text.indexOf(close, i + opener);
+    return e < 0 ? i + opener : blank(i, e + close.length);
+  };
+  const open = []; // brace depth at each unclosed `${`
+  let depth = 0;
+  // From just after a backtick or a `}` closing `${`: blank the literal text up to the next `${` or backtick.
+  const template = (start) => {
+    for (let j = start; j < n; j++) {
+      if (text[j] === "\\") j++;
+      else if (text[j] === "`") return blank(start, j) + 1;
+      else if (text[j] === "$" && text[j + 1] === "{") {
+        open.push(depth++);
+        return blank(start, j) + 2;
+      }
+    }
+    return start;
+  };
+  for (let i = 0; i < n;) {
+    const c = text[i];
+    if (!isCode(i)) i = c === "<" && text.startsWith("<!--", i) ? span(i, "-->", 4) : i + 1;
+    else if (c === "/" && text[i + 1] === "/" && text[i - 1] !== ":") {
+      const e = text.indexOf("\n", i);
+      i = blank(i, e < 0 ? n : e);
+    } else if (c === "/" && text[i + 1] === "*") i = span(i, "*/", 2);
+    else if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < n && text[j] !== c && text[j] !== "\n") j += text[j] === "\\" ? 2 : 1;
+      i = text[j] === c ? blank(i + 1, j) + 1 : i + 1;
+    } else if (c === "`") i = template(i + 1);
+    else if (c === "}" && open.length && open[open.length - 1] === depth - 1) {
+      depth = open.pop();
+      i = template(i + 1);
+    } else {
+      if (c === "{") depth++;
+      else if (c === "}") depth--;
+      i++;
+    }
+  }
+  return out.join("");
+}
+
+// Raw-HTML sinks and dynamic-render sites, listed for human review only (ARCH-VERIFY-30 e, f).
+const ASSIGN = String.raw`\s*(?:\+|\?\?|\|\||&&)?=(?!=)`;
+const HTML_SINKS = [
+  [/\bdangerouslySetInnerHTML\b/g, "dangerouslySetInnerHTML"],
+  [/(?<![\w-])v-html(?![\w-])/g, "v-html"],
+  [/\{@html\b/g, "{@html"],
+  [new RegExp(String.raw`\.innerHTML${ASSIGN}`, "g"), ".innerHTML ="],
+  [new RegExp(String.raw`\.outerHTML${ASSIGN}`, "g"), ".outerHTML ="],
+  [/\binsertAdjacentHTML\s*\(/g, "insertAdjacentHTML("],
+];
+const DYNAMIC_RENDER = [
+  [/<component\b(?:[^>"']|"[^"]*"|'[^']*')*?(?<![\w-])(:is|v-bind:is)\s*=/gi, (m) => `<component ${m[1]}`],
+  [/<svelte:component\b/g, "<svelte:component"],
+  [/\bresolveDynamicComponent\s*\(/g, "resolveDynamicComponent("],
+  // import(…) is dynamic unless its argument is one string literal (masked: an empty pair of quotes)
+  [/(?<![\w.$@])import\s*\((?!\s*(["'`]) *\1\s*[,)])/g, "import("],
+];
+function reviewSites(masked, patterns) {
+  const hits = [];
+  for (const [re, value] of patterns)
+    for (const m of masked.matchAll(re))
+      hits.push({ value: typeof value === "string" ? value : value(m), index: m.index });
+  return hits.sort((a, b) => a.index - b.index);
+}
+
 const ROUTE_FILES = /^(page|layout|template|loading|error|not-found|route|default|_layout|_app|_document|index)\./;
 
 // The first identifier an index file declares and exports; re-exports (`export … from`) name nothing.
@@ -194,7 +283,7 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
   const pkgs = new Map(tableOf(designMd, "Packages").map((r) => [r.package ?? r.name, r.capability || ""]));
 
   const res = {
-    schema: 3,
+    schema: 4,
     new_components: [],
     new_layouts: [],
     raw_colours: [],
@@ -203,6 +292,9 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
     missing_reduced_motion: [],
     new_packages: [],
     unjustified: 0,
+    // Review lists: never justified, never counted, never part of the exit code.
+    html_sinks: [],
+    dynamic_render: [],
   };
   if (all) {
     res.stale_inventory = [];
@@ -290,6 +382,13 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
         list.push(justify({ value: h.value, file: p, line: lineOf(f.content, h.index) }, justifications));
       }
     };
+    const masked = maskCode(f.content, p);
+    for (const [list, patterns] of [
+      [res.html_sinks, HTML_SINKS],
+      [res.dynamic_render, DYNAMIC_RENDER],
+    ])
+      for (const h of reviewSites(masked, patterns))
+        list.push({ value: h.value, file: p, line: lineOf(f.content, h.index) });
     report(res.raw_colours, colours(f.content), "c");
     report(res.raw_spacing, scanSpacing(f.content, scale.spacing), "s");
     report(res.raw_motion, scanMotion(f.content, scale.motion), "m");
@@ -374,7 +473,7 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
   return res;
 }
 
-// --all only: ratios, component_token_literals and the advisory lists (ARCH-VERIFY-22).
+// --all only: ratios, component_token_literals and the advisory lists (ARCH-VERIFY-30).
 function ratiosOf(res, { cur, designMd, justifications, conforming, animatedConforming, offClasses }) {
   const t = tokensOf(designMd);
   const known = new Set([...t.semantic, ...t.typeScale, ...t.spacing, ...t.motion].map((r) => r.name).filter(Boolean));
@@ -394,7 +493,7 @@ function ratiosOf(res, { cur, designMd, justifications, conforming, animatedConf
     const lits = litBy(c.name);
     if (rows.length && !lits.length) ct.conforming++;
     else {
-      // keyed by name only: a file-path justification is for missing_reduced_motion (ARCH-VERIFY-22)
+      // keyed by name only: a file-path justification is for missing_reduced_motion (ARCH-VERIFY-30)
       const item = { ...justify({ name: c.name }, justifications), file: c.path, line: 1 };
       if (!item.justified && lits.length && lits.every((l) => l.justified)) item.justified = true;
       ct.items.push(item);
