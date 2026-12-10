@@ -53,7 +53,7 @@ Adding a brand means adding a theme set (Themes rows and the theme file entries)
    ```
    node "${CLAUDE_PLUGIN_ROOT}/scripts/reuse-check.mjs" --project <dir> --run .artist/audit --all
    ```
-   It writes `.artist/audit/reuse.json` (schema 3) with the categories `new_components`, `new_layouts`, `raw_colours`, `raw_spacing`, `raw_motion`, `missing_reduced_motion`, `new_packages`, `stale_inventory`, `near_duplicates` and `component_token_literals`, plus `ratios` (`colours`, `spacing`, `motion`, `reduced_motion`, `component_tokens`, `component_api`, each `{conforming, justified, unjustified, total}`) and the advisory lists `off_token_classes` and `prop_synonyms`. Exit 1 only means findings exist; exit 2 is a tool error.
+   It writes `.artist/audit/reuse.json` (schema 4) with the categories `new_components`, `new_layouts`, `raw_colours`, `raw_spacing`, `raw_motion`, `missing_reduced_motion`, `new_packages`, `stale_inventory`, `near_duplicates` and `component_token_literals`, plus `ratios` (`colours`, `spacing`, `motion`, `reduced_motion`, `component_tokens`, `component_api`, each `{conforming, justified, unjustified, total}`) and the advisory lists `off_token_classes` and `prop_synonyms`. It also holds the report-only lists `html_sinks` and `dynamic_render`, which are for human review and are never counted. Exit 1 only means findings exist; exit 2 is a tool error.
 3. Write a readable `docs/design/consistency.md` from `reuse.json`, grouped by category, one heading per category with a count. Each item gives `file:line` and a suggested fix:
    - raw colours, raw spacing, raw motion: use the semantic token (name it) instead of the literal.
    - missing reduced-motion: add a `prefers-reduced-motion` / `motion-reduce:` / `useReducedMotion` fallback.

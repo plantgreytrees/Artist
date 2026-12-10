@@ -36,6 +36,17 @@ Check the DESIGN.md inventory (Components with props and variants, Layouts, Sche
 - Anything new the check flags needs a one-line reason in that round's `<runDir>/justifications.json`, with the reason as the value. Key each entry by what reuse-check reports: the component, layout or package name; the colour, spacing or motion value exactly as reported (for example `#7b5cff`, `13px`, `420ms`, `cubic-bezier(...)`); or the file path for a `missing_reduced_motion` item. A reason is enough; the user's explicit request for something new counts as one.
 - Record new one-off values as proposed tokens (name, value, use). Do not edit DESIGN.md; `design-system` applies them.
 
+Extend before new. Before creating a component, try these in order:
+
+1. Reuse an inventoried component as it is.
+2. Add a variant to it.
+3. Add a slot or children to it.
+4. Compose existing components.
+5. Render from an existing kind list, field schema or column definition through a registry: read [references/registry.md](references/registry.md) before building or changing one.
+6. Only then create a component, preferring children and slots and a small closed set of variants over boolean flags.
+
+This order governs how components are built only. Page and layout composition, type, colour and motion stay free for design intent.
+
 ## Loop (max 3 rounds)
 
 Each round, in order:
@@ -82,3 +93,4 @@ Otherwise run another round, up to 3 rounds. At the cap, list each unmet criteri
    node "${CLAUDE_PLUGIN_ROOT}/scripts/review-html.mjs" --rounds <rounds.json> --out <dir>
    ```
 3. Report the verdict, the review.html path, each NOT ISOLATED round with its `isolationReason`, the proposed tokens and inventory additions for `design-system`, and any unmet criteria.
+4. Read `html_sinks` and `dynamic_render` in the last round's `reuse.json`. Report every item (value, file and line) to the user as needing human review. A justification never clears one. These items do not block the loop and do not change the verdict. Never describe a component as secure because these lists are empty or short: they come from a text scan, which can miss a sink. Recommend the project's own linter as the lasting control (for example `react/no-danger`, `vue/no-v-html`).

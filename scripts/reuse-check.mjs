@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Deterministic reuse check: DESIGN.md + changed files + justifications -> reuse.json
 import { readFileSync, writeFileSync, mkdirSync, existsSync, realpathSync } from "node:fs";
-import { join, basename, resolve } from "node:path";
+import { join, basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { buildInventory, capOf, formatOf, listProjectFiles } from "./inventory.mjs";
@@ -63,7 +63,6 @@ const num = (x) => Number(x);
 const toMs = (n, unit) => Math.round((unit === "s" ? num(n) * 1000 : num(n)) * 1000) / 1000;
 const toPx = (n, unit) => (unit === "rem" ? num(n) * 16 : num(n));
 const normBezier = (s) => s.toLowerCase().replace(/[\s_]+/g, "");
-
 
 const SPACING_PROP = String.raw`(?:padding|margin|gap|row-gap|column-gap|rowGap|columnGap)(?:-?(?:Top|Right|Bottom|Left|top|right|bottom|left|block|inline)(?:-?(?:start|end|Start|End))?)?`;
 const CSS_SPACING = new RegExp(String.raw`(?<![\w-])${SPACING_PROP}\s*:\s*([^;}\n]*)`, "g");
@@ -137,6 +136,23 @@ function scales(md) {
 }
 
 const propSet = (c) => new Set((c.props || []).map((p) => p.name));
+// Prop names from a Components-table `props` cell ("title, cta?"); no cell means no props known.
+const rowProps = (cell) =>
+  String(cell ?? "")
+    .split(",")
+    .map((s) => s.trim().replace(/\?$/, ""))
+    .filter(Boolean);
+// Generic wrapper props say nothing about duplication; need ≥2 meaningful props.
+const GENERIC = new Set(["children", "className"]);
+const meaningful = (names) => new Set([...names].filter((n) => !GENERIC.has(n)));
+// The one near-duplicate rule (ARCH-VERIFY-30): the same name at a different path, or both with
+// ≥2 meaningful props and shared ÷ the larger set ≥ 0.8. `a` and `b` are {name, path, props: Set}.
+const nearDuplicate = (a, b) => {
+  if (a.path === b.path) return false;
+  if (a.name === b.name) return true;
+  if (a.props.size < 2 || b.props.size < 2) return false;
+  return [...a.props].filter((n) => b.props.has(n)).length / Math.max(a.props.size, b.props.size) >= 0.8;
+};
 
 const SCAN_EXT = /\.(js|jsx|ts|tsx|mjs|cjs|css|scss|sass|less|vue|svelte|html)$/i;
 const isDesignDoc = (p) => /(^|\/)docs\/design\//.test(p);
@@ -149,20 +165,197 @@ const ratio = (conforming, items) => {
   return { conforming, justified, unjustified, total: conforming + justified + unjustified };
 };
 
+// Comments and string contents blanked (same length, newlines kept), so a sink named in prose or
+// in a literal is not reported. It is a heuristic that errs towards reporting:
+// - in .vue/.svelte/.html only <script> and <style> bodies are code; the rest is markup, where
+//   only a closed `<!-- -->` is blanked (attribute values can hold code, `//` and `/*` are text);
+// - a block comment that never closes blanks nothing;
+// - template text is blanked only within one line (backtick to the next backtick or `${` on that
+//   line) and no template state crosses a line, so a stray backtick never changes how a later
+//   line is read; the later lines of a multi-line template literal are therefore read as code;
+// - a quote opens a string only where a value can start and when it closes on the same line;
+//   `/*` opens a comment only when it does not follow a word character or `*` (a glob in text);
+//   `${…}` stays code;
+// - in .jsx/.tsx/.js a quoted span or template chunk that holds markup (`<tag`, `</`, `/>`) is never blanked: in
+//   JSX text a quote or backtick is prose, and what sits between two of them can be a real sink.
+const MARKUP = /<\/?[A-Za-z]|\/>/;
+const VALUE_KEYWORDS = new Set(
+  "return case typeof in of else throw new void delete await yield import from export default extends as instanceof do".split(
+    " ",
+  ),
+);
+function maskCode(text, path) {
+  const out = text.split("");
+  const n = text.length;
+  const blank = (from, to) => {
+    for (let k = from; k < to; k++) if (out[k] !== "\n") out[k] = " ";
+    return to;
+  };
+  const blocks = [];
+  const markupFile = /\.(vue|svelte|html)$/i.test(path);
+  // Only a file that can hold JSX has prose between tags, so only there does markup in a span keep it.
+  const jsx = /\.(jsx|tsx|js)$/i.test(path);
+  const holdsMarkup = (from, to) => jsx && MARKUP.test(text.slice(from, to));
+  if (markupFile)
+    for (const m of text.matchAll(/<(script|style)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi)) {
+      const start = m.index + m[0].indexOf(">") + 1;
+      blocks.push([start, start + m[2].length]);
+    }
+  const isCode = (i) => !markupFile || blocks.some(([s, e]) => i >= s && i < e);
+  // Blank from i to just past `close`; when it never closes, blank nothing and step over the opener.
+  const span = (i, close, opener) => {
+    const e = text.indexOf(close, i + opener);
+    return e < 0 ? i + opener : blank(i, e + close.length);
+  };
+  // A quote starts a string only where a value can start: at the start of a line, or after an
+  // operator, an opening bracket, a comma or a keyword. After a word, `)`, `>` or `}` it is text
+  // (the apostrophe of `It's` in JSX), so it masks nothing.
+  const operand = (i) => {
+    let j = i - 1;
+    while (j >= 0 && (text[j] === " " || text[j] === "\t")) j--;
+    if (j < 0 || text[j] === "\n") return true;
+    if ("=(,:[{?+-*/%!&|<~^;".includes(text[j])) return true;
+    if (!/\w/.test(text[j])) return false;
+    let s = j;
+    while (s > 0 && /[\w$]/.test(text[s - 1])) s--;
+    return VALUE_KEYWORDS.has(text.slice(s, j + 1));
+  };
+  // Blank a template chunk unless it holds markup; either way the scan resumes at `to`.
+  const quiet = (from, to) => (holdsMarkup(from, to) ? to : blank(from, to));
+  const open = []; // brace depth at each unclosed `${`
+  let depth = 0;
+  // From just after a backtick or a `}` closing `${`: blank the literal text up to the next `${` or backtick.
+  const template = (start) => {
+    for (let j = start; j < n && text[j] !== "\n"; j++) {
+      if (text[j] === "\\" && text[j + 1] !== "\n") j++;
+      else if (text[j] === "`") return quiet(start, j) + 1;
+      else if (text[j] === "$" && text[j + 1] === "{") {
+        open.push(depth++);
+        return quiet(start, j) + 2;
+      }
+    }
+    return start;
+  };
+  for (let i = 0; i < n;) {
+    const c = text[i];
+    if (!isCode(i)) i = c === "<" && text.startsWith("<!--", i) ? span(i, "-->", 4) : i + 1;
+    else if (c === "/" && text[i + 1] === "/" && text[i - 1] !== ":") {
+      const e = text.indexOf("\n", i);
+      i = blank(i, e < 0 ? n : e);
+    } else if (c === "/" && text[i + 1] === "*" && !/[\w*]/.test(text[i - 1] ?? "")) i = span(i, "*/", 2);
+    else if ((c === '"' || c === "'") && operand(i)) {
+      let j = i + 1;
+      while (j < n && text[j] !== c && text[j] !== "\n") j += text[j] === "\\" ? 2 : 1;
+      i = text[j] === c && !holdsMarkup(i + 1, j) ? blank(i + 1, j) + 1 : i + 1;
+    } else if (c === "`") i = template(i + 1);
+    else if (c === "}" && open.length && open[open.length - 1] === depth - 1) {
+      depth = open.pop();
+      i = template(i + 1);
+    } else {
+      if (c === "{") depth++;
+      else if (c === "}") depth--;
+      else if (c === "\n") {
+        // no template state crosses a line: an earlier line never changes how a later one is read
+        open.length = 0;
+        depth = 0;
+      }
+      i++;
+    }
+  }
+  return out.join("");
+}
+
+// Raw-HTML sinks and dynamic-render sites, listed for human review only (ARCH-VERIFY-30 e, f).
+const ASSIGN = String.raw`\s*(?:\+|\?\?|\|\||&&)?=(?!=)`;
+const HTML_SINKS = [
+  [/\bdangerouslySetInnerHTML\b/g, "dangerouslySetInnerHTML"],
+  [/(?<![\w-])v-html(?![\w-])/g, "v-html"],
+  [/\{@html\b/g, "{@html"],
+  [new RegExp(String.raw`\.innerHTML${ASSIGN}`, "g"), ".innerHTML ="],
+  [new RegExp(String.raw`\.outerHTML${ASSIGN}`, "g"), ".outerHTML ="],
+  [/\binsertAdjacentHTML\s*\(/g, "insertAdjacentHTML("],
+];
+const DYNAMIC_RENDER = [
+  [/<component\b(?:[^>"']|"[^"]*"|'[^']*')*?(?<![\w-])(:is|v-bind:is)(?=\s*=|\s|\/?>)/gi, (m) => `<component ${m[1]}`],
+  [/<svelte:component\b/g, "<svelte:component"],
+  [/\bresolveDynamicComponent\s*\(/g, "resolveDynamicComponent("],
+  // import(…) is dynamic unless its argument is one string literal (masked: an empty pair of quotes)
+  [/(?<![\w.$@])import\s*\((?!\s*(["'`]) *\1\s*[,)])/g, "import("],
+];
+function reviewSites(masked, patterns) {
+  const hits = [];
+  for (const [re, value] of patterns)
+    for (const m of masked.matchAll(re))
+      hits.push({ value: typeof value === "string" ? value : value(m), index: m.index });
+  return hits.sort((a, b) => a.index - b.index);
+}
+
 const ROUTE_FILES = /^(page|layout|template|loading|error|not-found|route|default|_layout|_app|_document|index)\./;
 
-export function checkReuse({ designMd, files, justifications = {}, all = false, inventory = null }) {
+// The first identifier an index file declares and exports; re-exports (`export … from`) name nothing.
+// A whole PascalCase identifier: it has a lowercase letter and does not run on into `_` or `$`,
+// so `CARD_SIZES` and `VARIANTS` are not component names.
+const PASCAL = String.raw`(?=[A-Za-z0-9]*[a-z])[A-Z][A-Za-z0-9]*(?![\w$])`;
+// An exported function or class with a capitalised name, a constant with a PascalCase name, or an
+// all-capitals constant whose value is a function or a component wrapper. So `FAQ()` and
+// `FAQ = () => …` are components and the constants `SIZES = [1, 2]` and `API = 3` are not.
+// A parenthesised value is a function only when `=>` follows it, so `SIZES = (a ? 1 : 2)` is not.
+const FUNCTION_VALUE = String.raw`(?:async\s*)?(?:\((?:[^()]|\([^()]*\))*\)\s*(?::[^=\n]+?)?\s*=>|[A-Za-z_$][\w$]*\s*=>|function\b|(?:React\.)?(?:memo|forwardRef|lazy)\s*\()`;
+const EXPORTED_COMPONENT = new RegExp(
+  String.raw`export\s+(?:default\s+)?(?:(?:async\s+)?(?:function|class)\s+([A-Z][A-Za-z0-9]*)(?![\w$])|const\s+(${PASCAL})|const\s+([A-Z][A-Z0-9]*)(?![\w$])\s*(?::[^=\n]+)?=\s*${FUNCTION_VALUE})`,
+  "g",
+);
+const EXPORTED_NAME = [
+  new RegExp(String.raw`export\s+(?:default\s+)?(?:async\s+)?(?:function|const|class)\s+(${PASCAL})`, "g"),
+  new RegExp(String.raw`export\s+default\s+(${PASCAL})\s*;?\s*$`, "gm"),
+  new RegExp(String.raw`export\s*\{\s*(${PASCAL})[^}]*\}(?!\s*from\b)`, "g"),
+];
+function indexName(p, content) {
+  let first = null;
+  for (const re of EXPORTED_NAME) for (const m of content.matchAll(re)) if (!first || m.index < first.index) first = m;
+  if (first) return first[1];
+  const dir = basename(dirname(p));
+  return dir && dir !== "." ? dir : "index";
+}
+
+const plainName = (s) => s.toLowerCase().replace(/[-_.]/g, "");
+// A component file is named by the component it exports when the two differ only by case or
+// separators (`ui/button.tsx` exports `Button`, `pricing-card.tsx` exports `PricingCard`), so a
+// move, a clone and a justification are all judged by the inventoried name. With no such export
+// the file keeps its stem.
+function stemName(stem, content) {
+  const names = [];
+  for (const re of EXPORTED_NAME) for (const m of content.matchAll(re)) names.push(m[1]);
+  for (const m of content.matchAll(EXPORTED_COMPONENT)) names.push(m[1] ?? m[2] ?? m[3]);
+  const alike = names.filter((n) => plainName(n) === plainName(stem));
+  if (alike.includes(stem)) return stem;
+  return alike.find((n) => /[a-z]/.test(n)) ?? alike[0] ?? stem;
+}
+
+// `exists(path)` says whether a Components-table path is still on disk (the CLI passes the real
+// check). Without it, --all reads existence from the scanned files and diff mode assumes every
+// inventoried path exists, so a same-name file is reported, never silently taken for a move.
+// `context` files are read by the inventory only (a package.json that makes the app a Nuxt app);
+// they are never scanned, so they add no finding.
+export function checkReuse({
+  designMd,
+  files,
+  justifications = {},
+  all = false,
+  inventory = null,
+  exists = null,
+  context = [],
+}) {
   if (formatOf(designMd) !== 2) throw new Error("DESIGN.md is not format 2; rerun design-system init");
   const tokFiles = tokenFilesOf(designMd);
   const scale = scales(designMd);
   const components = tableOf(designMd, "Components");
-  const compNames = new Set(components.map((r) => r.name));
   const compPaths = new Set(components.map((r) => r.path));
   const layoutPaths = new Set(tableOf(designMd, "Layouts").map((r) => r.path));
   const pkgs = new Map(tableOf(designMd, "Packages").map((r) => [r.package ?? r.name, r.capability || ""]));
 
   const res = {
-    schema: 3,
+    schema: 4,
     new_components: [],
     new_layouts: [],
     raw_colours: [],
@@ -171,6 +364,9 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
     missing_reduced_motion: [],
     new_packages: [],
     unjustified: 0,
+    // Review lists: never justified, never counted, never part of the exit code.
+    html_sinks: [],
+    dynamic_render: [],
   };
   if (all) {
     res.stale_inventory = [];
@@ -178,6 +374,21 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
   }
   const seenComp = new Set();
   const byPath = new Map(files.map((f) => [f.path.replace(/\\/g, "/"), f.content]));
+  const onDisk = exists ?? (all ? (q) => byPath.has(q) : () => true);
+  // New unless this file is the inventoried one; a name inventoried at another path is a clone
+  // while that path still exists and a move once it is gone (ARCH-VERIFY-30 a).
+  const isNew = (name, p) => {
+    const rows = components.filter((r) => r.name === name);
+    if (!rows.length) return true;
+    if (rows.some((r) => r.path === p)) return false;
+    return rows.some((r) => r.path && onDisk(r.path));
+  };
+  const addComponent = (name, p, line) => {
+    const id = name + "\0" + p;
+    if (seenComp.has(id) || !isNew(name, p)) return;
+    seenComp.add(id);
+    res.new_components.push(justify({ name, file: p, line }, justifications));
+  };
   const tokenTexts = all ? tokenFilePaths(tokFiles, [...byPath.keys()]).map((p) => byPath.get(p)) : [];
   const tctx = { tokens: all ? bindTokens(designMd) : [], spacingPx: spacingBaseOf(tokenTexts) };
   const varCat = new Map(tctx.tokens.map((t) => [t.variable, t.category]));
@@ -192,6 +403,37 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
   const offClasses = [];
   const offSeen = new Set();
   let animatedConforming = 0;
+
+  // The scanned code as buildInventory reads it (props, variants); built once, only when needed.
+  let inventoried = null;
+  const current = () => {
+    if (inventoried) return inventoried;
+    const code = [...files, ...context]
+      .filter(
+        // package.json lets buildInventory spot Nuxt apps and give .vue files their Nuxt names
+        (f) =>
+          (/\.([jt]sx?|vue)$/.test(f.path) || /(^|[\\/])package\.json$/.test(f.path)) &&
+          !isTokenFile(tokFiles, f.path) &&
+          !isDesignDoc(f.path.replace(/\\/g, "/")),
+      )
+      .map((f) => ({ path: f.path.replace(/\\/g, "/"), content: f.content }));
+    return (inventoried = buildInventory(code, { designMd }).components);
+  };
+  // A file's own inventory entry, the one source for its component name and props: the same
+  // name; else the same name ignoring case and separators (`pricing-card.tsx` is `PricingCard`),
+  // where one with a lowercase letter is the component (`Plan`) and not a constant beside it
+  // (`PLAN`); else in a .vue file a path-prefixed name (Nuxt: `pricing/Card.vue` is
+  // `PricingCard`). Never another component of the same file.
+  const ownEntry = (name, file) => {
+    const found = current().filter((c) => c.path === file);
+    const alike = found.filter((c) => plainName(c.name) === plainName(name));
+    return (
+      found.find((c) => c.name === name) ??
+      alike.find((c) => /[a-z]/.test(c.name)) ??
+      alike[0] ??
+      (/\.vue$/i.test(file) ? found.find((c) => plainName(c.name).endsWith(plainName(name))) : undefined)
+    );
+  };
 
   for (const f of files) {
     const p = f.path.replace(/\\/g, "/");
@@ -227,20 +469,28 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
     if (isLayout) {
       if (!layoutPaths.has(p)) res.new_layouts.push(justify({ name: p, file: p, line: 1 }, justifications));
     } else if (/(^|\/)components\//.test(p) && /\.[jt]sx?$|\.vue$|\.svelte$/.test(base)) {
-      if (!compNames.has(stem) && !compPaths.has(p) && !seenComp.has(stem)) {
-        seenComp.add(stem);
-        res.new_components.push(justify({ name: stem, file: p, line: 1 }, justifications));
+      // Named as the inventory names it; a file the inventory has no entry for is named by a
+      // matching export, else by its stem.
+      if (!compPaths.has(p)) {
+        const name =
+          stem === "index" ? indexName(p, f.content) : (ownEntry(stem, p)?.name ?? stemName(stem, f.content));
+        addComponent(name, p, 1);
       }
     } else if (/\.[jt]sx$/.test(base) && !ROUTE_FILES.test(base)) {
-      const re = /export\s+(?:default\s+)?(?:function|const|class)\s+([A-Z][A-Za-z0-9]*)/g;
-      for (const m of f.content.matchAll(re)) {
-        if (compNames.has(m[1]) || seenComp.has(m[1])) continue;
-        seenComp.add(m[1]);
-        res.new_components.push(justify({ name: m[1], file: p, line: lineOf(f.content, m.index) }, justifications));
-      }
+      for (const m of f.content.matchAll(EXPORTED_COMPONENT))
+        addComponent(m[1] ?? m[2] ?? m[3], p, lineOf(f.content, m.index));
     }
 
-    if (isTokenFile(tokFiles, p) || !SCAN_EXT.test(p)) continue;
+    if (!SCAN_EXT.test(p)) continue;
+    // The review lists are report-only, so a declared token file is scanned for them too.
+    const masked = maskCode(f.content, p);
+    for (const [list, patterns] of [
+      [res.html_sinks, HTML_SINKS],
+      [res.dynamic_render, DYNAMIC_RENDER],
+    ])
+      for (const h of reviewSites(masked, patterns))
+        list.push({ value: h.value, file: p, line: lineOf(f.content, h.index) });
+    if (isTokenFile(tokFiles, p)) continue;
     const seen = new Set();
     const report = (list, hits, key) => {
       for (const h of hits) {
@@ -272,6 +522,16 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
         }
     }
   }
+  // Each new component names the Components-table rows it duplicates; a row without a `props`
+  // cell can only match by name (ARCH-VERIFY-30 d).
+  const rows = components.map((r) => ({ name: r.name, path: r.path, props: meaningful(rowProps(r.props)) }));
+  for (const item of res.new_components) {
+    // With no entry of its own it matches by name only, never by another component's props.
+    const own = ownEntry(item.name, item.file);
+    const self = { name: item.name, path: item.file, props: meaningful(own ? propSet(own) : []) };
+    const dups = [...new Set(rows.filter((r) => nearDuplicate(self, r)).map((r) => r.name))].sort(cmpStr);
+    if (dups.length) item.duplicates = dups;
+  }
   if (all) {
     const paths = new Set(files.map((f) => f.path.replace(/\\/g, "/")));
     const inv = inventory?.components || [];
@@ -280,28 +540,10 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
         if (e.path && !paths.has(e.path))
           res.stale_inventory.push(justify({ name: e.name, file: e.path, line: 1 }, justifications));
     }
-    const code = files
-      .filter(
-        // package.json lets buildInventory spot Nuxt apps and give .vue files their Nuxt names
-        (f) =>
-          (/\.([jt]sx?|vue)$/.test(f.path) || /(^|[\\/])package\.json$/.test(f.path)) &&
-          !isTokenFile(tokFiles, f.path) &&
-          !isDesignDoc(f.path.replace(/\\/g, "/")),
-      )
-      .map((f) => ({ path: f.path.replace(/\\/g, "/"), content: f.content }));
-    const cur = buildInventory(code, { designMd }).components;
-    ratiosOf(res, { cur, designMd, justifications, conforming, animatedConforming, offClasses });
-    // Generic wrapper props say nothing about duplication; need ≥2 meaningful props.
-    const GENERIC = new Set(["children", "className"]);
-    const sets = new Map(cur.map((c) => [c, new Set([...propSet(c)].filter((n) => !GENERIC.has(n)))]));
-    const overlap = (a, b) => {
-      const x = sets.get(a),
-        y = sets.get(b);
-      if (x.size < 2 || y.size < 2) return false;
-      return [...x].filter((n) => y.has(n)).length / Math.max(x.size, y.size) >= 0.8;
-    };
+    ratiosOf(res, { cur: current(), designMd, justifications, conforming, animatedConforming, offClasses });
+    const cur = current().map((c) => ({ name: c.name, path: c.path, props: meaningful(propSet(c)) }));
     for (const c of cur) {
-      const dups = cur.filter((o) => o.path !== c.path && (o.name === c.name || overlap(c, o)));
+      const dups = cur.filter((o) => nearDuplicate(c, o));
       if (dups.length)
         res.near_duplicates.push(
           justify(
@@ -327,7 +569,7 @@ export function checkReuse({ designMd, files, justifications = {}, all = false, 
   return res;
 }
 
-// --all only: ratios, component_token_literals and the advisory lists (ARCH-VERIFY-22).
+// --all only: ratios, component_token_literals and the advisory lists (ARCH-VERIFY-30).
 function ratiosOf(res, { cur, designMd, justifications, conforming, animatedConforming, offClasses }) {
   const t = tokensOf(designMd);
   const known = new Set([...t.semantic, ...t.typeScale, ...t.spacing, ...t.motion].map((r) => r.name).filter(Boolean));
@@ -347,7 +589,7 @@ function ratiosOf(res, { cur, designMd, justifications, conforming, animatedConf
     const lits = litBy(c.name);
     if (rows.length && !lits.length) ct.conforming++;
     else {
-      // keyed by name only: a file-path justification is for missing_reduced_motion (ARCH-VERIFY-22)
+      // keyed by name only: a file-path justification is for missing_reduced_motion (ARCH-VERIFY-30)
       const item = { ...justify({ name: c.name }, justifications), file: c.path, line: 1 };
       if (!item.justified && lits.length && lits.every((l) => l.justified)) item.justified = true;
       ct.items.push(item);
@@ -478,7 +720,28 @@ function main() {
       throw new Error(`bad JSON in ${invPath}: ${e.message}`);
     }
   }
-  const result = checkReuse({ designMd, files, justifications, all: !!a.all, inventory });
+  const exists = (p) => existsSync(join(a.project, p));
+  // A diff rarely holds package.json, yet it is what makes a .vue file a Nuxt component. The
+  // package.json files above each scanned .vue file are passed as context, unscanned.
+  const scanned = new Set(files.map((f) => f.path.replace(/\\/g, "/")));
+  const pkgPaths = new Set();
+  for (const q of scanned) {
+    if (!/\.vue$/i.test(q)) continue;
+    for (let dir = dirname(q); ; dir = dirname(dir)) {
+      pkgPaths.add(dir === "." ? "package.json" : `${dir}/package.json`);
+      if (dir === "." || dir === "/" || dir === dirname(dir)) break;
+    }
+  }
+  const context = [];
+  for (const q of pkgPaths) {
+    if (scanned.has(q) || !existsSync(join(a.project, q))) continue;
+    try {
+      context.push({ path: q, content: readFileSync(join(a.project, q), "utf8") });
+    } catch {
+      // unreadable context changes no finding: the component keeps its plain-Vue name
+    }
+  }
+  const result = checkReuse({ designMd, files, justifications, all: !!a.all, inventory, exists, context });
   mkdirSync(runDir, { recursive: true });
   writeFileSync(join(runDir, "reuse.json"), JSON.stringify(result, null, 2) + "\n");
   return result.unjustified ? 1 : 0;
