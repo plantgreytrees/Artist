@@ -238,7 +238,16 @@ Round 9 (isolated scrutineer, range `937281f..2289cab`): 0 Critical, 1 Warning (
 - [ ] 9.1.1 **Correctness, Warning (ARCH-VERIFY-30 a, d; reopens `.craftsman/acceptance.md:256`).** `scripts/reuse-check.mjs:680-691`: diff mode scans only changed and untracked files, so an unchanged `package.json` is not among them, the inventory does not see a Nuxt app, and `components/pricing/Card.vue` is named `Card`. Fix: `checkReuse` takes a `context` list of files that only the inventory reads; the CLI fills it with the project's `package.json` files that are not already scanned. Context files are never scanned for findings. accept: failing-first `checkReuse` test with the `.vue` file and context only; a CLI test in a git repository whose `package.json` is committed and unchanged.
 - [ ] 9.1.2 Full suite. accept: `node --test scripts/*.test.mjs` exit 0; no new dependency; nothing added under `scripts/fixtures/reuse/`; both sha256 pins and the clean fixture counts unchanged.
 
+## Round 10 result
+
+Round 10 (isolated scrutineer, range `937281f..2fdff7f`): 0 Critical, 0 Warning, 0 Architecture, 0 UNMET, 3 Suggestion. Round 9's task is merged (2fdff7f). All eight bound rules were judged to hold. The three Suggestions are listed as follow-ups below; no code changed after this round.
+
 ## Follow-ups (not driven by this plan)
+
+- `skills/create/references/registry.md:55` says a registry file outside the components path is not counted. A `.tsx` registry outside it is counted by its exported components (the check over-reports, the safe way). The sentence should say that outside the path only a `.jsx` or `.tsx` file's exported components are counted.
+- `scripts/reuse-check.mjs:726-743`: the package.json context walk has one CLI test (a root `package.json`). A nested workspace (`apps/web/package.json`) and a `package.json` that is itself in the diff have no CLI test.
+- `scripts/reuse-check.test.mjs:1631` creates a directory with `spawnSync("mkdir", …)`, as older tests in the file do; `mkdirSync` would also work on Windows.
+- A component file whose stem differs from its export by more than case or separators (`ui/sonner.tsx` exporting `Toaster`) is named by its stem.
 
 - An `index.vue` file is named by its export or its parent directory (ARCH-VERIFY-30 b), not by its inventory entry, so `components/pricing/index.vue` is `pricing` here and `Pricing` in a Nuxt inventory. Aligning the two needs rule (b) reworded, which is `/architect`'s to decide.
 
