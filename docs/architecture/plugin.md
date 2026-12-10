@@ -3,7 +3,7 @@
 > and `/architect --update plugin` should be run.
 
 # Plugin architecture
-_Last verified: 2026-12-09 at `a1d0b5b` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md), [ui-robustness-security-bar](../ideas/ui-robustness-security-bar.md)_
+_Last verified: 2026-12-10 at `9b8e2d5` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md), [ui-robustness-security-bar](../ideas/ui-robustness-security-bar.md)_
 
 ## In plain English
 Artist is a Claude Code plugin that designs, builds and polishes UI for web

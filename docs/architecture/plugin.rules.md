@@ -3,8 +3,8 @@ area: plugin
 governs: [".claude-plugin/**", ".mcp.json", "skills/**", "agents/**", "hooks/**", "commands/**", "evals/**", "README.md"]
 human: docs/architecture/plugin.md
 source: docs/ideas/artist-ui-plugin.md
-verified_at: a1d0b5bf7d6aabcc022e07d4d296bf0b20b71260
-updated: 2026-12-09
+verified_at: 9b8e2d5dd700650ed09529ef19d3e7178423015e
+updated: 2026-12-10
 ---
 # ARCH plugin — enforced rules
 

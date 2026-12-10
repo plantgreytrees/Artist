@@ -3,7 +3,7 @@
 > and `/architect --update verify` should be run.
 
 # Verify architecture
-_Last verified: 2026-12-09 at `a1d0b5b` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md), [ui-robustness-security-bar](../ideas/ui-robustness-security-bar.md)_
+_Last verified: 2026-12-10 at `9b8e2d5` · Source ideas: [artist-ui-plugin](../ideas/artist-ui-plugin.md), [design-doc-uniformity](../ideas/design-doc-uniformity.md), [ui-robustness-security-bar](../ideas/ui-robustness-security-bar.md)_
 
 ## In plain English
 `scripts/verify.mjs` is the one place artist's numbers come from. Given a local
@@ -150,8 +150,8 @@ flowchart LR
 
 | id | decision | why | rejected alternatives |
 |---|---|---|---|
-| ARCH-VERIFY-30 | A component whose name is inventoried at another, still-existing path is reported in every mode | The decided reuse rule's check passed while a clone shipped (`scripts/reuse-check.mjs:230`) | Same-name detection only in audit mode (the status quo) |
-| ARCH-VERIFY-30 | A row whose path no longer exists is a move, not a clone | The diff lists only the new path of a moved file (`scripts/reuse-check.mjs:457`), so a move would be flagged against its own stale row | Flag moves too and let a justification clear them |
+| ARCH-VERIFY-30 | A component whose name is inventoried at another, still-existing path is reported in every mode | The decided reuse rule's check passed while a clone shipped (now checked at `scripts/reuse-check.mjs:380`) | Same-name detection only in audit mode (the status quo) |
+| ARCH-VERIFY-30 | A row whose path no longer exists is a move, not a clone | The diff lists only the new path of a moved file (`scripts/reuse-check.mjs:699`), so a move would be flagged against its own stale row | Flag moves too and let a justification clear them |
 | ARCH-VERIFY-30 | `index.*` files are named by first exported PascalCase name, else parent folder; items de-duplicate on name and path | Two index components collapsed into one finding that one justification cleared | Name everything by export (a multi-export file becomes several findings); require a file-path key for same-named items |
 | ARCH-VERIFY-30 | `new_components` items carry `duplicates[]`, computed with the one near-duplicate rule from the Components table `props` column | The rule and the field name already exist and `review-html.mjs` already renders `duplicates`; no new threshold or input | A new `nearest` field; reading `inventory.json`; re-reading inventoried files from disk |
 | ARCH-VERIFY-30 | `html_sinks[]` and `dynamic_render[]` have no `justified` field and never affect `unjustified` or the exit code | A security list the builder can clear with one line is theatre; blocking would add 3-round cap pressure and trap legitimately sanitised sinks | Block until removed; block unless justified |
@@ -159,7 +159,8 @@ flowchart LR
 | ARCH-VERIFY-31 | `review.html` shows both lists under "Needs human review" and warns beside a PASS when sinks exist | The lists are useless if nobody sees them; the verdict logic must stay the stop-condition mirror | Change the verdict to FAIL on a sink |
 
 **Known limits:**
-- The scan is by pattern, not by syntax tree: it matches inside strings and comments, and misses aliased or computed sinks and React component maps (`const C = MAP[kind]`). It lists sites for a person to read and is no proof that a component is safe.
+- The scan is by pattern, not by syntax tree. Comments and string contents are blanked first by a small hand-written masker (`scripts/reuse-check.mjs:187`) that errs towards reporting: template text is blanked only within one line, so a sink named in the later lines of a multi-line template literal is listed. It misses aliased or computed sinks and React component maps (`const C = MAP[kind]`). It lists sites for a person to read and is no proof that a component is safe.
+- A component file under `components/` is named as the inventory names it (`scripts/reuse-check.mjs:427`), so `ui/button.tsx` exporting `Button` and Nuxt `components/pricing/Card.vue` (`PricingCard`) are judged by the inventoried name. In diff mode the CLI reads the `package.json` files above a changed `.vue` file as naming context only. `index.*` files keep the export-or-folder name, and `.svelte` files keep their stem.
 - A pre-existing, sanitised sink is listed again whenever its file is touched.
 - Prop overlap is a weak signal: a clone with different prop names is not named, and shared generic props can name the wrong component.
 - Clone detection knows only the DESIGN.md Components table. A component committed since the last `design-system` run is invisible until the inventory is refreshed.
